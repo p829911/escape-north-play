@@ -1,17 +1,19 @@
 // WebAudio 합성 사운드. 첫 입력 후 시작한다. 외부 파일 없음.
 let ctx = null, master = null, noiseBuf = null;
-let muted = false;
+// ?mute=1 이면 소리 없이 시작(자동 테스트용). 기본 플레이는 소리 켬.
+let muted = typeof location !== 'undefined' && /[?&]mute=1(&|$)/.test(location.search);
 const beds = {};
 
 export function audioReady() { return !!ctx; }
 
 export function initAudio() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  if (ctx) { if (ctx.state === 'suspended' && !muted) ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
   master = ctx.createGain();
   master.gain.value = muted ? 0 : 0.8;
+  if (muted) { ctx.suspend(); }
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -18; comp.ratio.value = 3;
   master.connect(comp).connect(ctx.destination);
@@ -27,6 +29,7 @@ export function initAudio() {
 export function setMuted(m) {
   muted = m;
   if (master) master.gain.setTargetAtTime(m ? 0 : 0.8, ctx.currentTime, 0.1);
+  if (ctx) { if (m) ctx.suspend(); else ctx.resume(); }
 }
 export function isMuted() { return muted; }
 

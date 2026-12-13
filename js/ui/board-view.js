@@ -59,17 +59,22 @@ export class BoardView {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.dpr = dpr; this.w = Math.max(1, r.width); this.h = Math.max(1, r.height);
     this.cv.width = Math.round(this.w * dpr); this.cv.height = Math.round(this.h * dpr);
+    // 세로 화면은 더 내려다봐서 판을 키운다
+    const portrait = this.h > this.w * 1.15;
+    this.pitch = portrait ? 1.02 : 0.8;
+    this.figScale = portrait ? 1.3 : 1;
     // 맞추기: 일단 S=1, o=0으로 경계 계산
     this.S = 1; this.ox = 0; this.oy = 0;
     const { W, H } = this.b;
     const pts = [];
     for (const [X, Z] of [[-W / 2, -H / 2], [W / 2, -H / 2], [W / 2, H / 2], [-W / 2, H / 2]]) { pts.push(this.proj(X, 0, Z)); pts.push(this.proj(X, -0.7, Z)); }
     pts.push(this.proj(0, 1.6, -H / 2));
+    for (const l of this.b.lights) { pts.push(this.proj(this.wx(l.x) + 0.6, 2.5, this.wz(l.y))); pts.push(this.proj(this.wx(l.x) - 0.6, 2.5, this.wz(l.y))); }
     const minx = Math.min(...pts.map(p => p[0])), maxx = Math.max(...pts.map(p => p[0]));
     const miny = Math.min(...pts.map(p => p[1])), maxy = Math.max(...pts.map(p => p[1]));
     const wide = this.w > this.h * 1.1;
-    const top = this.insets.top + (wide ? 10 : 30), bottom = this.insets.bottom + 8;
-    const side = wide ? this.w * 0.2 : 14;
+    const top = this.insets.top + (wide ? 10 : 18), bottom = this.insets.bottom + 4;
+    const side = wide ? this.w * 0.2 : 6;
     const rw = this.w - side * 2, rh = this.h - top - bottom;
     this.S = Math.min(rw / (maxx - minx), rh / (maxy - miny));
     this.ox = side + (rw - (maxx - minx) * this.S) / 2 - minx * this.S;
@@ -96,30 +101,31 @@ export class BoardView {
     bg.addColorStop(0, '#243045'); bg.addColorStop(0.45, '#1a2332'); bg.addColorStop(1, '#0c1017');
     g.fillStyle = bg; g.fillRect(0, 0, this.w, this.h);
     const farY = this.proj(0, 0, -H / 2)[1];
+    const u = this.tileW(Math.floor(W / 2), 0);
     // 먼 산 능선 (안개 속)
     [['#273246', 1.6, 0.3], ['#222c3d', 1.05, 1.7]].forEach(([col, hgt, ph]) => {
       g.beginPath(); g.moveTo(0, farY);
       for (let x = 0; x <= this.w + 24; x += 24) {
         const n = Math.sin(x * 0.004 + ph) * 0.5 + Math.sin(x * 0.011 + ph * 2) * 0.3 + Math.sin(x * 0.029 + ph) * 0.2;
-        g.lineTo(x, farY - this.S * hgt * (0.7 + n * 0.45));
+        g.lineTo(x, farY - u * hgt * 1.6 * (0.7 + n * 0.45));
       }
       g.lineTo(this.w, farY); g.closePath(); g.fillStyle = col; g.fill();
     });
     // 건너편 숲 실루엣
     for (let layer = 0; layer < 2; layer++) {
       g.fillStyle = layer ? '#18202c' : '#1f2938';
-      const step = this.S * (layer ? 0.2 : 0.28);
-      const by = farY - (layer ? 0 : this.S * 0.12);
+      const step = u * (layer ? 0.32 : 0.42);
+      const by = farY - (layer ? 0 : u * 0.25);
       let x = -20, i = 0;
       while (x < this.w + 20) {
-        const h = this.S * (layer ? 0.5 : 0.75) * (0.55 + hash(i, layer, 9) * 0.7);
+        const h = u * (layer ? 0.75 : 1.1) * (0.55 + hash(i, layer, 9) * 0.7);
         const w2 = step * (0.45 + hash(i, layer, 4) * 0.25);
         g.beginPath(); g.moveTo(x - w2, by); g.lineTo(x, by - h); g.lineTo(x + w2, by); g.closePath(); g.fill();
         x += step * (0.55 + hash(i, layer, 3) * 0.6); i++;
       }
-      const fg2 = g.createLinearGradient(0, by - this.S * 1.2, 0, by);
+      const fg2 = g.createLinearGradient(0, by - u * 1.6, 0, by);
       fg2.addColorStop(0, 'rgba(48,62,83,0)'); fg2.addColorStop(1, `rgba(48,62,83,${layer ? 0.3 : 0.55})`);
-      g.fillStyle = fg2; g.fillRect(0, by - this.S * 1.2, this.w, this.S * 1.2);
+      g.fillStyle = fg2; g.fillRect(0, by - u * 1.6, this.w, u * 1.6);
     }
     // 판 그림자
     const c0 = this.proj(0, -0.7, H / 2);
@@ -140,6 +146,28 @@ export class BoardView {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.drawTile(g, x, y);
     // 둑 가장자리: 땅-얼음 경계에 눈 턱
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.drawEdges(g, x, y);
+    // 판 윗면 명암: 먼 쪽은 안개로 밝게, 가까운 쪽은 어둡게, 왼쪽에서 달빛
+    {
+      const tl = this.proj(-W / 2, 0, -H / 2), tr = this.proj(W / 2, 0, -H / 2);
+      g.save();
+      g.beginPath(); g.moveTo(tl[0], tl[1]); g.lineTo(tr[0], tr[1]); g.lineTo(fr[0], fr[1]); g.lineTo(fl[0], fl[1]); g.closePath(); g.clip();
+      const vg = g.createLinearGradient(0, tl[1], 0, fl[1]);
+      vg.addColorStop(0, 'rgba(120,138,165,0.12)'); vg.addColorStop(0.5, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(8,11,17,0.14)');
+      g.fillStyle = vg; g.fillRect(0, 0, this.w, this.h);
+      const hg = g.createLinearGradient(fl[0], 0, fr[0], 0);
+      hg.addColorStop(0, 'rgba(150,165,190,0.06)'); hg.addColorStop(1, 'rgba(8,11,17,0.18)');
+      g.fillStyle = hg; g.fillRect(0, 0, this.w, this.h);
+      // 얼룩 질감
+      for (let i = 0; i < 70; i++) {
+        const X = (hash(i, 1, 2) - 0.5) * W, Z = (hash(i, 3, 4) - 0.5) * H;
+        const p = this.proj(X, 0, Z), r = this.tileW(3, 4) * (0.5 + hash(i, 5, 6) * 1.3);
+        const rg = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], r);
+        const light = hash(i, 7, 8) > 0.5;
+        rg.addColorStop(0, light ? 'rgba(200,215,235,0.05)' : 'rgba(10,14,22,0.06)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = rg; g.beginPath(); g.ellipse(p[0], p[1], r, r * 0.55, 0, 0, Math.PI * 2); g.fill();
+      }
+      g.restore();
+    }
     // 노드 (Hitman GO식 길 표시)
     g.lineCap = 'round';
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -326,17 +354,17 @@ export class BoardView {
         const x = key % this.b.W, y = (key / this.b.W) | 0;
         let near = 1;
         for (const l of this.b.lights) { const d = Math.hypot(x - l.x, y - l.y); near = Math.min(near, d / (l.range + 0.5)); }
-        lg.fillStyle = rgb(P.light, a * (0.85 - near * 0.45));
+        lg.fillStyle = rgb([236, 230, 212], a * (0.9 - near * 0.45));
         const q = this.quad(x, y, -0.04);
         lg.beginPath(); q.forEach((p, i) => i ? lg.lineTo(p[0], p[1]) : lg.moveTo(p[0], p[1])); lg.closePath(); lg.fill();
       }
     }
     g.save();
     g.globalCompositeOperation = 'lighter';
-    g.globalAlpha = this.b.rain ? 0.36 : 0.42;
-    g.filter = `blur(${Math.round((this.b.rain ? 14 : 9) * Math.min(1.4, this.S / 70))}px)`;
+    g.globalAlpha = this.b.rain ? 0.4 : 0.48;
+    g.filter = `blur(${Math.round((this.b.rain ? 9 : 5) * Math.min(1.4, this.S / 80))}px)`;
     g.drawImage(lc, 0, 0, this.w, this.h);
-    g.filter = 'none'; g.globalAlpha = 0.06;
+    g.filter = 'none'; g.globalAlpha = 0.12;
     g.drawImage(lc, 0, 0, this.w, this.h);
     g.restore();
     // 다음 차례 빛 미리보기 (점선 테두리)
@@ -430,8 +458,9 @@ export class BoardView {
       else if (t === 'w') items.push({ z: y + 0.05, f: () => this.drawWall(g, x, y) });
       else if (t === 'T') items.push({ z: y, f: () => this.drawTower(g, x, y, k) });
       else if (t === 'h') items.push({ z: y + 0.3, f: () => this.drawHide(g, x, y) });
-      else if (t === 'E' && hash(x, y, 77) > 0.55) items.push({ z: y - 0.3, f: () => this.drawShrub(g, x, y) });
     }
+    // 판 바깥에 선 탐조등 탑
+    for (const l of this.b.lights) if (tileAt(this.b, l.x, l.y) === null) items.push({ z: l.y, f: () => { this.drawLedge(g, l.x, l.y); this.drawTower(g, l.x, l.y, k); } });
     const lit = this.litAt(this.state.t).lit;
     for (const gd of this.b.guards) {
       const p = this.guardPosK(gd, k);
@@ -518,7 +547,8 @@ export class BoardView {
         g.beginPath(); g.moveTo(p1[0], p1[1]); g.lineTo(p2[0], p2[1]); g.stroke();
       }
     }
-    g.fillStyle = '#aeb8c4'; poly(g, top); g.fill();
+    g.fillStyle = '#7f8a99'; poly(g, top); g.fill();
+    g.strokeStyle = 'rgba(200,210,222,0.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(top[3][0], top[3][1]); g.lineTo(top[2][0], top[2][1]); g.stroke();
   }
 
   drawTower(g, x, y, k) {
@@ -562,6 +592,16 @@ export class BoardView {
       gr.addColorStop(0, rgb(P.light, 0.9)); gr.addColorStop(0.12, rgb(P.light, 0.45)); gr.addColorStop(1, rgb(P.light, 0));
       g.fillStyle = gr; g.beginPath(); g.arc(lp[0], lp[1], r, 0, Math.PI * 2); g.fill(); g.restore();
     }
+  }
+
+  drawLedge(g, x, y) {
+    const X = this.wx(x), Z = this.wz(y);
+    const top = [this.proj(X - 0.5, 0, Z - 0.55), this.proj(X + 0.45, 0, Z - 0.45), this.proj(X + 0.4, 0, Z + 0.5), this.proj(X - 0.5, 0, Z + 0.55)];
+    const front = [top[3], top[2], this.proj(X + 0.4, -0.7, Z + 0.5), this.proj(X - 0.5, -0.7, Z + 0.55)];
+    const side = [top[1], top[2], front[2], this.proj(X + 0.45, -0.7, Z - 0.45)];
+    g.fillStyle = '#121720'; poly(g, side); g.fill();
+    g.fillStyle = '#181e28'; poly(g, front); g.fill();
+    g.fillStyle = rgb(P.snow); poly(g, top); g.fill();
   }
 
   lampAngle(l, k) {
@@ -674,7 +714,7 @@ export class BoardView {
 
   // 얼굴 없는 실루엣
   drawFigure(g, x, y, kind, o = {}) {
-    const H = { guard: 1.3, boy: 1.0, mother: 1.12, girl: 0.7 }[kind] || 1;
+    const H = ({ guard: 1.3, boy: 1.0, mother: 1.12, girl: 0.7 }[kind] || 1) * (this.figScale || 1);
     const foot = this.proj(this.wx(x), 0, this.wz(y));
     const head = this.proj(this.wx(x), H, this.wz(y));
     const hp = foot[1] - head[1];
@@ -749,7 +789,7 @@ export class BoardView {
     g.save();
     const farY = this.proj(0, 0, -this.b.H / 2)[1];
     for (let i = 0; i < 3; i++) {
-      const y = farY + (i - 1) * this.S * 0.8 + Math.sin(t * 0.1 + i) * 8;
+      const y = farY + (i - 1) * this.tileW(3, 0) * 1.2 + Math.sin(t * 0.1 + i) * 8;
       const gr = g.createLinearGradient(0, y - 50, 0, y + 50);
       gr.addColorStop(0, 'rgba(78,94,120,0)'); gr.addColorStop(0.5, `rgba(78,94,120,${0.1 - i * 0.025})`); gr.addColorStop(1, 'rgba(78,94,120,0)');
       g.fillStyle = gr; g.fillRect(0, y - 50, this.w, 100);
@@ -794,7 +834,7 @@ export class BoardView {
     const s = this.state;
     const figs = [...this.b.guards.map(gd => ({ id: gd.id, ...guardPos(gd, s.t) })), ...this.b.cairns];
     for (const f of figs) {
-      const foot = this.tp(f.x, f.y), head = this.tp(f.x, f.y, 1.3);
+      const foot = this.tp(f.x, f.y), head = this.tp(f.x, f.y, 1.3 * (this.figScale || 1));
       const w = this.tileW(f.x, f.y) * 0.3;
       if (px > foot[0] - w && px < foot[0] + w && py > head[1] && py < foot[1] + 4) return { fig: f.id, x: f.x, y: f.y };
     }

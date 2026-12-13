@@ -36,6 +36,7 @@ export function mountPuzzle(root, { boardId, rain, weights, chars, names, clues 
         </div>
         <div class="clock" data-clock></div>
       </header>
+      <div class="pz-foot">
       <p class="pz-hint" data-hint></p>
       <nav class="pz-bar" aria-label="행동">
         <button class="tool" data-act="wait" type="button">${ICON.wait}<span>기다리기</span></button>
@@ -46,6 +47,7 @@ export function mountPuzzle(root, { boardId, rain, weights, chars, names, clues 
         <button class="tool" data-act="undo" type="button">${ICON.undo}<span>되돌리기</span></button>
         <button class="tool" data-act="reset" type="button">${ICON.reset}<span>처음부터</span></button>
       </nav>
+      </div>
     </section>`;
   const sec = root.querySelector('.puzzle');
   const cv = sec.querySelector('canvas');
@@ -55,7 +57,7 @@ export function mountPuzzle(root, { boardId, rain, weights, chars, names, clues 
   const whoEl = sec.querySelector('[data-who]');
   const layout = () => {
     const top = sec.querySelector('.pz-top').getBoundingClientRect().height;
-    const bot = sec.querySelector('.pz-bar').getBoundingClientRect().height + 34;
+    const bot = sec.querySelector('.pz-foot').getBoundingClientRect().height;
     view.insets = { top, bottom: bot };
     view.resize();
   };

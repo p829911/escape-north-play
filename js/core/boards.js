@@ -89,9 +89,9 @@ export const BOARDS = [
       'www.www',
       '.......',
       '..h..h.',
-      '.S.....',
+      '.SC....',
     ],
-    lights: [{ x: 6, y: 1, range: 5.5, seq: ['SW',  'W',  'SW',  'S'], pool: ['SW',  'W',  'S'] }],
+    lights: [{ x: 7, y: 1, range: 5.5, seq: ['S', 'W', 'NW', 'SW'] }], // 탑은 판 바깥 둑 위
     cairns: [{ x: 1, y: 4, dir: 'S' }],
     guards: [
       { route: patrol([[3, 4, { wait: 3, face: 'S' }], [6, 4, { wait: 1, face: 'W' }]], { pingpong: true }) },

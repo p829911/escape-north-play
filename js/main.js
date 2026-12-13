@@ -98,7 +98,7 @@ function intro() {
       <div class="grain"></div>
       <div class="intro-body reveal">
         <h2 class="who" style="animation-delay:.1s">${esc(whoName())}</h2>
-        <p class="meta" style="animation-delay:.25s">${ch.id === 'mother' ? `${AGE_KO[ch.age]}, ${AGE_KO[ch.compAge]}` : AGE_KO[ch.age]} · ${esc(ch.sub)}</p>
+        <p class="meta" style="animation-delay:.25s">${esc(ch.sub)}</p>
         ${ch.intro.map((l, i) => `<p class="line" style="animation-delay:${0.45 + i * 0.35}s">${esc(l)}</p>`).join('')}
         ${clues.length ? `<div class="notes" style="animation-delay:1.3s">${clues.map(([, c]) => `<p><b>${esc(c.name)}</b>의 말 — ${esc(c.text)}</p>`).join('')}</div>` : ''}
         <div class="menu" style="animation-delay:${clues.length ? 1.6 : 1.3}s"><button class="btn" data-go type="button">집을 나선다</button></div>
@@ -139,11 +139,11 @@ function drawMap(svg, foot) {
   const r = svg.getBoundingClientRect();
   const W = r.width, H = r.height;
   const wide = W > H;
-  const padX = wide ? W * 0.18 : 34, padY = 26;
+  const padX = wide ? Math.max(W * 0.18, (W - 760) / 2) : 34, padY = 26;
   const X = x => padX + x * (W - padX * 2), Y = y => padY + y * (H - padY * 2);
   const av = available();
   const ns = MAP.nodes;
-  let s = '';
+  let s = '<defs><radialGradient id="glow"><stop offset="0" stop-color="#f2e6c8" stop-opacity=".22"/><stop offset="1" stop-color="#f2e6c8" stop-opacity="0"/></radialGradient></defs>';
   // 강 띠
   const ry0 = Y(0.47), ry1 = Y(0.68);
   const wavePts = (y, a) => { const pts = []; for (let x = -10; x <= W + 20; x += 20) pts.push([x, y + Math.sin(x * 0.012 + a) * 10 + Math.sin(x * 0.031) * 4]); return pts; };
@@ -180,6 +180,7 @@ function drawMap(svg, foot) {
     s += `<g class="node${can ? ' can' : ''}" data-node="${id}" ${can ? `tabindex="0" role="button" aria-label="${n.label}"` : ''}>
       ${can ? `<circle cx="${x}" cy="${y}" r="15" fill="rgba(242,230,200,.07)"><animate attributeName="r" values="11;17;11" dur="2.6s" repeatCount="indefinite"/></circle>` : ''}
       <circle cx="${x}" cy="${y}" r="22" fill="transparent"/>
+      ${cur ? `<circle cx="${x}" cy="${y}" r="26" fill="url(#glow)"/><circle cx="${x}" cy="${y}" r="11" fill="none" stroke="#c27a4a" stroke-width="1.2"/>` : ''}
       <circle class="ring" cx="${x}" cy="${y}" r="${n.kind === 'end' ? 4 : 6.5}" fill="${fill}" stroke="${ring}" stroke-width="1.2"/>
       ${cur && !done.has(id) ? '' : icon}
       <text x="${lx}" y="${y + 4.5}" text-anchor="${anchor}">${n.label}</text>
@@ -445,6 +446,7 @@ const unlock = () => { initAudio(); };
 window.addEventListener('pointerdown', unlock, { once: false });
 window.addEventListener('keydown', unlock, { once: false });
 const muteBtn = document.getElementById('mute');
+if (isMuted()) muteBtn.classList.add('off');
 muteBtn.onclick = () => { initAudio(); setMuted(!isMuted()); muteBtn.classList.toggle('off', isMuted()); muteBtn.setAttribute('aria-label', isMuted() ? '소리 켜기' : '소리 끄기'); };
 
 // 테스트 훅
@@ -462,6 +464,7 @@ window.__g = {
   choose: i => { const ev = EVENTS[MAP.nodes[run.node].event]; return choose(ev, i); },
   cont: () => { const b = app.querySelector('[data-cont],[data-go],[data-retry]'); if (b) b.click(); return !!b; },
   clearMemory: () => clearMemory(),
+  mute: () => { setMuted(true); muteBtn.classList.add('off'); },
   memory: () => loadMemory(),
 };
 
