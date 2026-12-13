@@ -23,12 +23,17 @@ export const MAP = {
     { id: 'city', name: '국경 너머', y0: 0.0, y1: 0.45 },
   ],
   nodes: {
-    home:   { x: 0.30, y: 0.93, kind: 'event', label: '집', section: 'village', event: 'v_money', next: ['night'] },
-    night:  { x: 0.52, y: 0.84, kind: 'event', label: '떠나기 전 밤', section: 'village', event: 'v_night', next: ['bank'], cost: 0 },
-    bank:   { x: 0.70, y: 0.73, kind: 'event', label: '강가', section: 'river', event: 'r_bank', next: ['r1'], cost: 1 },
-    r1:     { x: 0.56, y: 0.64, kind: 'river', label: '탐조등', section: 'river', board: 'r1', next: ['r2'] },
-    r2:     { x: 0.40, y: 0.57, kind: 'river', label: '얇은 얼음', section: 'river', board: 'r2', next: ['r3'] },
-    r3:     { x: 0.30, y: 0.48, kind: 'river', label: '돌탑', section: 'river', board: 'r3', next: ['door'] },
+    home:   { x: 0.22, y: 0.95, kind: 'event', label: '집', section: 'village', event: 'v_money', next: ['b1'] },
+    b1:     { x: 0.36, y: 0.90, kind: 'river', label: '뒷길', section: 'village', board: 'b1', next: ['night'] },
+    night:  { x: 0.52, y: 0.86, kind: 'event', label: '떠나기 전 밤', section: 'village', event: 'v_night', next: ['b2'], cost: 0 },
+    b2:     { x: 0.68, y: 0.81, kind: 'river', label: '초소 불빛', section: 'village', board: 'b2', next: ['bank'] },
+    bank:   { x: 0.76, y: 0.74, kind: 'event', label: '강가', section: 'river', event: 'r_bank', next: ['b3'], cost: 1 },
+    b3:     { x: 0.66, y: 0.68, kind: 'river', label: '탐조등', section: 'river', board: 'b3', next: ['b4'] },
+    b4:     { x: 0.54, y: 0.64, kind: 'river', label: '갈대', section: 'river', board: 'b4', next: ['b5'] },
+    b5:     { x: 0.42, y: 0.60, kind: 'river', label: '얇은 얼음', section: 'river', board: 'b5', next: ['b6'] },
+    b6:     { x: 0.30, y: 0.56, kind: 'river', label: '경비', section: 'river', board: 'b6', next: ['b7'] },
+    b7:     { x: 0.24, y: 0.51, kind: 'river', label: '담', section: 'river', board: 'b7', next: ['b8'] },
+    b8:     { x: 0.32, y: 0.46, kind: 'river', label: '돌탑', section: 'river', board: 'b8', next: ['door'] },
     door:   { x: 0.44, y: 0.37, kind: 'event', label: '불 켜진 문', section: 'city', event: 'c_door', next: ['corn', 'truck'], cost: 1 },
     corn:   { x: 0.26, y: 0.25, kind: 'event', label: '옥수수밭', section: 'city', event: 'c_corn', next: ['bus'], cost: 1 },
     truck:  { x: 0.64, y: 0.24, kind: 'event', label: '트럭', section: 'city', event: 'c_truck', next: ['bus'], cost: 0 },
@@ -41,7 +46,8 @@ export const MAP = {
 // ---- 새 판 ----
 export function newRun(seed, memory = []) {
   const rng = makeRng(seed);
-  const ch = CHARACTERS[rng.int(CHARACTERS.length)];
+  const pool = CHARACTERS.filter(c => c.id === 'boy' || c.id === 'mother');
+  const ch = pool[rng.int(pool.length)];
   const usedNames = new Set(memory.map(m => m.name));
   const free = ch.names.filter(n => !usedNames.has(n));
   const name = rng.pick(free.length ? free : ch.names);
@@ -121,7 +127,7 @@ export function collectClues(memory) {
   return out;
 }
 
-const PLACE = { home: '집', night: '마을', bank: '강가', r1: '강', r2: '강', r3: '강', door: '국경 너머', corn: '옥수수밭', truck: '길 위', bus: '버스', end: '긴 길 앞' };
+const PLACE = { home: '집', night: '마을', b1: '마을 뒷길', b2: '마을 끝', bank: '강가', b3: '강', b4: '강', b5: '강', b6: '강', b7: '강', b8: '강', door: '국경 너머', corn: '옥수수밭', truck: '길 위', bus: '버스', end: '긴 길 앞' };
 
 export function memoryEntry(run) {
   const ch = character(run);
@@ -277,7 +283,7 @@ export function puzzleOutcome(run, boardId, status) {
     return { title: '얼음이 갈라졌다', text: ['물이 가슴까지 차올랐다. 끝이라고 생각한 순간, 발이 바닥에 닿았다.', two ? '젖은 옷으로 처음 둑까지 기어 돌아왔다.' : '젖은 몸으로 처음 둑까지 기어 돌아왔다.'], shown };
   }
   if (status === 'caught' || status === 'dawn') {
-    if (boardId === 'r1') learn(run, 'light');
+    if (boardId === 'b3') learn(run, 'light');
     const shown = applyDelta(run, status === 'dawn' ? { warmth: -1, stamina: -1 } : { stamina: -1 });
     run.day += 1;
     checkFail(run);

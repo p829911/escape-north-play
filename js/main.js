@@ -10,6 +10,9 @@ import { mountPuzzle } from './ui/puzzle-screen.js';
 import { initAudio, setScene, sfx, setMuted, isMuted, engineLevel } from './ui/audio.js';
 
 const app = document.getElementById('app');
+const MODE_KEY = 'kg_mode';
+export function getMode() { try { return localStorage.getItem(MODE_KEY) || 'story'; } catch { return 'story'; } }
+function setMode(v) { try { localStorage.setItem(MODE_KEY, v); } catch {} }
 const fade = document.getElementById('fade');
 const hooks = { puzzle: null };
 let run = null;
@@ -71,12 +74,17 @@ function title() {
         <p class="tag" style="animation-delay:.35s">강 건너 불빛까지, 한 사람의 길.</p>
         <div class="menu" style="animation-delay:.6s">
           <button class="btn" data-go="start" type="button">떠난다</button>
+          <div class="mode" role="radiogroup" aria-label="난이도">
+            <button type="button" role="radio" data-mode="story" aria-checked="${getMode() === 'story'}">이야기 중심<span>들켜도 한 수 물린다</span></button>
+            <button type="button" role="radio" data-mode="normal" aria-checked="${getMode() === 'normal'}">보통<span>들키면 하룻밤을 더 숨는다</span></button>
+          </div>
           ${mem.length ? `<button class="btn quiet" data-go="wall" type="button">기억 벽 · ${mem.length}명</button>` : ''}
         </div>
       </div>
       <p class="title-foot">가상의 나라와 인물이다. 여러 실제 증언에서 반복되는 상황만 빌려 왔다.</p>
     </section>`;
     app.querySelector('[data-go=start]').onclick = () => startRun();
+    app.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { setMode(b.dataset.mode); app.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-checked', String(x === b))); sfx.ui(); });
     const w = app.querySelector('[data-go=wall]'); if (w) w.onclick = () => wall();
   }, { quiet: true });
 }
@@ -265,17 +273,22 @@ function choose(ev, i) {
 }
 
 // ---------- 강 ----------
-const BOARD_ORDER = ['r1', 'r2', 'r3'];
 function puzzle(boardId) {
   const ch = character(run);
   go('puzzle', () => {
+    const sec = MAP.nodes[run.node]?.section;
     const m = mountPuzzle(app, {
       boardId,
-      rain: !!run.flags.rain,
+      rain: !!run.flags.rain && sec === 'river',
       weights: weightsFor(run),
-      chars: { p: ch.id === 'mother' ? 'mother' : 'boy', c: ch.id === 'mother' ? 'girl' : null },
+      mech: ch.mech || {},
+      char: ch.id,
+      chars: ch.fig || { p: 'boy', c: null },
       names: { p: run.name, c: run.comp },
       clues: run.clues,
+      story: getMode() === 'story',
+      attempts: run.attempts[boardId] || 0,
+      onHint: lvl => { run.hints = (run.hints || 0) + 1; },
       hooks,
       onLearn: k => learn(run, k),
       onEnd: (status) => puzzleEnd(boardId, status),
@@ -288,7 +301,7 @@ function puzzleEnd(boardId, status) {
   const out = puzzleOutcome(run, boardId, status);
   const sec = app.querySelector('.puzzle');
   if (status === 'win') {
-    if (boardId === 'r3') return riverDone();
+    if (boardId === 'b8') return riverDone();
     return complete();
   }
   const card = document.createElement('div');
@@ -465,6 +478,7 @@ window.__g = {
   cont: () => { const b = app.querySelector('[data-cont],[data-go],[data-retry]'); if (b) b.click(); return !!b; },
   clearMemory: () => clearMemory(),
   mute: () => { setMuted(true); muteBtn.classList.add('off'); },
+  setMode: v => setMode(v),
   memory: () => loadMemory(),
 };
 

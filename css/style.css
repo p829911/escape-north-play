@@ -271,6 +271,53 @@ button { font: inherit; color: inherit; }
 @keyframes pin { from { opacity: 0; transform: translateY(-14px) rotate(var(--r, 0deg)); } }
 .wall-foot { position: relative; padding: 6px clamp(22px, 6vw, 72px) calc(18px + var(--safe-b)); display: flex; gap: 22px; flex-wrap: wrap; }
 
+/* ---------- 퍼즐: 규칙 칩·카드·힌트 ---------- */
+.pz-top .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; pointer-events: auto; }
+.chip {
+  appearance: none; border: 1px solid rgba(115,124,135,.45); background: rgba(15,20,28,.55); color: var(--snow);
+  border-radius: 999px; padding: 3px 10px 3px 6px; min-height: 30px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12px; line-height: 1;
+}
+.chip svg { width: 17px; height: 17px; }
+.chip:first-child { border-color: rgba(242,230,200,.55); color: var(--light); }
+.chip:hover { background: rgba(48,62,83,.7); }
+.rule-card {
+  position: absolute; inset: 0; z-index: 6; display: grid; place-items: end center;
+  padding: 24px 16px calc(120px + var(--safe-b)); background: rgba(10,13,19,.45);
+  animation: fadein .35s ease both;
+}
+.rule-card.out { opacity: 0; transition: opacity .25s ease; }
+.rule-card .in {
+  width: min(520px, 100%); background: rgba(21,27,37,.96); border: 1px solid rgba(115,124,135,.4);
+  border-radius: 14px; padding: 18px 18px 10px; box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  display: grid; grid-template-columns: 64px 1fr; gap: 4px 16px; align-items: start;
+  animation: rise .5s var(--ease-out) both;
+}
+.rule-card .ic { width: 64px; height: 64px; border-radius: 12px; background: rgba(48,62,83,.55); display: grid; place-items: center; color: var(--light); }
+.rule-card .ic svg { width: 40px; height: 40px; }
+.rule-card .k { margin: 0; font-size: 11px; letter-spacing: .14em; color: var(--accent); }
+.rule-card h3 { font-family: var(--serif); font-weight: 600; font-size: 22px; margin: 0 0 4px; }
+.rule-card p { margin: 0; font-size: 15px; line-height: 1.65; color: var(--text); }
+.rule-card .btn { grid-column: 2; justify-self: start; }
+@media (min-width: 900px) { .rule-card { place-items: center; padding-bottom: 24px; } }
+.pz-hint[data-tone=hint] { color: #efc4a3; }
+.tool.hint-btn { color: var(--light); }
+.tool.pulse { animation: pulse 1.6s ease-in-out infinite; }
+.tool.glow { background: rgba(194,122,74,.28); color: #fff; box-shadow: inset 0 0 0 1px rgba(214,140,92,.8); }
+@keyframes pulse { 0%,100% { background: rgba(194,122,74,.06); } 50% { background: rgba(194,122,74,.3); } }
+.pz-card.soft { background: rgba(12,16,22,.55); }
+.pz-card.soft .in { background: rgba(21,27,37,.94); padding: 22px 22px 12px; border-radius: 14px; border: 1px solid rgba(115,124,135,.35); }
+
+/* ---------- 난이도 선택 ---------- */
+.mode { display: flex; gap: 8px; margin: 14px 0 6px; flex-wrap: wrap; }
+.mode button {
+  appearance: none; cursor: pointer; text-align: left; background: rgba(15,20,28,.5); color: var(--muted);
+  border: 1px solid rgba(115,124,135,.35); border-radius: 10px; padding: 8px 12px; min-height: 48px;
+  font-family: var(--serif); font-size: 15px; display: flex; flex-direction: column; gap: 2px;
+}
+.mode button span { font-family: var(--sans); font-size: 12px; color: var(--faint); }
+.mode button[aria-checked=true] { color: var(--text); border-color: rgba(242,230,200,.6); background: rgba(48,62,83,.55); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
