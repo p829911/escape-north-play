@@ -12,6 +12,7 @@ import { initAudio, setScene, sfx, setMuted, isMuted, engineLevel } from './ui/a
 const app = document.getElementById('app');
 const fade = document.getElementById('fade');
 const MODE_KEY = 'kg_mode';
+const PLANS_ON = false; // 계획 레이어(건너기 계획·검문소 앞)
 export function getMode() { try { return localStorage.getItem(MODE_KEY) || 'story'; } catch { return 'story'; } }
 function setMode(v) { try { localStorage.setItem(MODE_KEY, v); } catch {} }
 const hooks = { puzzle: null };
@@ -104,7 +105,7 @@ function pick() {
       <footer class="pick-foot">
         <div class="mode" role="radiogroup" aria-label="난이도">
           <button type="button" role="radio" data-mode="story" aria-checked="${getMode() === 'story'}">이야기 중심<span>들켜도 한 수 물린다</span></button>
-          <button type="button" role="radio" data-mode="normal" aria-checked="${getMode() === 'normal'}">보통<span>들키면 하룻밤 더 숨는다(체력 −1)</span></button>
+          <button type="button" role="radio" data-mode="normal" aria-checked="${getMode() === 'normal'}">보통<span>들키면 처음 자리에서 다시(온기 −1)</span></button>
         </div>
         <button class="btn quiet" data-go="random" type="button">아무나 — 다음 사람</button>
       </footer>
@@ -117,7 +118,7 @@ function pick() {
 
 function startRun(seed, charId) {
   pickedChar = charId || null;
-  run = newRun(seed ?? (Date.now() & 0x7fffffff), loadMemory(), charId || null);
+  run = newRun(seed ?? (Date.now() & 0x7fffffff), loadMemory(), charId || null, { plans: PLANS_ON });
   done.clear();
   intro();
 }
@@ -336,9 +337,11 @@ function puzzle(boardId) {
   const ch = character(run);
   const node = run.map.nodes[run.node];
   go('puzzle', () => {
+    const pl = run.plan.river || {};
     const m = mountPuzzle(app, {
       boardId,
-      rain: !!run.flags.rain && node.section === 'river',
+      rain: !!(pl.rain ?? run.flags.rain) && node.section === 'river',
+      plan: pl,
       weights: weightsFor(run),
       mech: ch.mech || {},
       char: ch.id,
@@ -371,7 +374,7 @@ function puzzleEnd(boardId, status) {
     <h3>${esc(out.title)}</h3>
     ${out.text.map((t, i) => `<p style="animation-delay:${0.2 + i * 0.4}s">${esc(t)}</p>`).join('')}
     <div style="animation-delay:${0.4 + out.text.length * 0.4}s">${deltaHTML(out.shown)}</div>
-    ${!run.over && many ? `<p class="small" style="animation-delay:${0.5 + out.text.length * 0.4}s">다시 건널 때 [힌트]를 눌러 봐. 벌칙은 없다.</p>` : ''}
+    ${!run.over && many ? `<p class="small" style="animation-delay:${0.5 + out.text.length * 0.4}s">다시 건널 때 [힌트]를 눌러 봐. 힌트에는 벌칙이 없다.</p>` : ''}
     <div class="menu" style="animation-delay:${0.6 + out.text.length * 0.4}s">
       <button class="btn" data-retry type="button">${run.over ? '…' : '다시 건넌다'}</button>
     </div></div>`;

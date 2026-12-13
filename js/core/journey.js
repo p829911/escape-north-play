@@ -24,12 +24,12 @@ export const SECTIONS = [
   { id: 'city', name: '국경 너머' },
 ];
 
-const BOARD_LABEL = { b1: '뒷길', b2: '초소 불빛', b3: '탐조등', b4: '갈대', b5: '얇은 얼음', b6: '경비', b7: '담', b8: '돌탑' };
+const BOARD_LABEL = { r1: '초소', r2: '얼음 틈' };
 
 // ---- 지도 만들기: 인물 아크 + 공통 사건을 층으로 쌓는다. 갈림은 두 노드 중 하나를 고른다. ----
 // opts.puzzles=false 이면 퍼즐 칸 없이 이야기(사건·검문)만으로 지도를 만든다 — 퍼즐 구조가 바뀌어도 이야기 층은 그대로 쓴다.
-// opts.boards 로 퍼즐 칸 목록(마을 2 + 강 6)을 바꿀 수 있다.
-export const DEFAULT_BOARDS = { village: ['b1', 'b2'], river: ['b3', 'b4', 'b5', 'b6', 'b7', 'b8'] };
+// opts.boards 로 퍼즐 칸 목록을 바꿀 수 있다. v4: 퍼즐은 강 한 곳(두 판)에만. opts.plans=false 면 계획 칸 없이.
+export const DEFAULT_BOARDS = { village: [], river: ['r1', 'r2'] };
 export function buildMap(charId, rng, opts = {}) {
   const arc = ARC[charId];
   const withPz = opts.puzzles !== false;
@@ -45,10 +45,12 @@ export function buildMap(charId, rng, opts = {}) {
   L.push({ sec: 'village', nodes: [ev('v_night')] });
   for (const b of BV.slice(1)) L.push({ sec: 'village', nodes: [pz(b)] });
   // 강
-  L.push({ sec: 'river', nodes: [ev(arc.bank, 1)] });
-  for (const b of BR.slice(0, 2)) L.push({ sec: 'river', nodes: [pz(b)] });
+  const withPlan = opts.plans !== false;
+  if (withPlan) L.push({ sec: 'river', nodes: [{ kind: 'plan', plan: 'river', label: '건너기 계획', cost: 1 }] });
+  else L.push({ sec: 'river', nodes: [ev(arc.bank, 1)] });
+  for (const b of BR.slice(0, 1)) L.push({ sec: 'river', nodes: [pz(b)] });
   L.push({ sec: 'river', nodes: [ev(arc.riverMid)] });
-  for (const b of BR.slice(2)) L.push({ sec: 'river', nodes: [pz(b)] });
+  for (const b of BR.slice(1)) L.push({ sec: 'river', nodes: [pz(b)] });
   L.push({ sec: 'river', nodes: [ev(arc.riverAfter)], afterRiver: true });
   // 국경 너머: 문 → (갈림 두 층 + 고유 하나) 무작위 순서 → 버스
   L.push({ sec: 'city', nodes: [ev('c_door', 1)] });
@@ -60,6 +62,7 @@ export function buildMap(charId, rng, opts = {}) {
     { sec: 'city', nodes: [ev(uniq[1] || commons[1], 0)] },
   ]);
   L.push(...mid);
+  if (withPlan) L.push({ sec: 'city', nodes: [{ kind: 'plan', plan: 'city', label: '검문소 앞', cost: 0 }] });
   L.push({ sec: 'city', nodes: [{ kind: 'bus', label: '버스', cost: 1 }] });
   L.push({ sec: 'city', nodes: [{ kind: 'end', label: '긴 길', cost: 0 }] });
 
@@ -103,6 +106,7 @@ export function newRun(seed, memory = [], charId = null, mapOpts = {}) {
     over: null,
     attempts: {},
     hints: 0,
+    plan: {},               // 계획 레이어 결과: plan.river = 퍼즐 조건, plan.city = 이동 방법
   };
   const er = makeRng(seed * 31 + 7);
   Object.defineProperty(run, 'rng', { value: er, enumerable: false });
@@ -166,6 +170,10 @@ export const CLUE_TEXT = {
   ice: '가장 가벼운 사람이 먼저 간다.',
   light: '빛은 같은 순서로 돈다.',
   rain: '비 오는 밤이 낫다.',
+  lure: '돌 하나에 경비 둘이 돌아본다.',
+  door: '문짝 뒤는 어둡다.',
+  guide: '돈을 먼저 다 달라는 안내인은 믿지 마라.',
+  shift: '자정 종이 울리면 초소가 빈다.',
 };
 
 export function collectClues(memory) {
@@ -178,6 +186,7 @@ export function placeOf(run) {
   const n = run.map.nodes[run.node];
   if (!n) return '길';
   if (n.kind === 'river') return n.section === 'village' ? '마을 끝' : '강';
+  if (n.kind === 'plan') return n.plan === 'city' ? '검문소 앞' : '강가';
   if (n.kind === 'bus') return '버스';
   if (n.kind === 'end') return '긴 길 앞';
   return { village: '마을', river: '강가', city: '국경 너머' }[n.section] || '길';
@@ -232,12 +241,13 @@ export function busResult(run, moved) {
 }
 
 // ---- 퍼즐 결과 (보통 모드에서 들켰을 때만 값이 든다) ----
+// v4: 보통 모드 벌칙을 '판 처음부터 + 작은 손실(온기 −1)'로 완화(체력은 건드리지 않는다).
 export function puzzleOutcome(run, boardId, status) {
   run.attempts[boardId] = (run.attempts[boardId] || 0) + 1;
   if (status === 'win') return { text: [], shown: [] };
   if (status === 'fell') {
     learnKey(run, 'ice');
-    const d = { warmth: -2 };
+    const d = { warmth: -1 };
     if (run.flags.moneyAt === 'shoe' && run.res.money > 0) d.money = -1;
     const shown = applyDelta(run, d);
     checkFail(run);
@@ -246,14 +256,13 @@ export function puzzleOutcome(run, boardId, status) {
       crutch: '형이 목발 끝을 내밀었다. 그걸 잡고 둑까지 기어 나왔다.', elder: '어머니를 등에서 놓치지 않으려고 이를 악물었다. 둑까지 돌아왔다.' }[run.char]], shown };
   }
   if (status === 'caught' || status === 'dawn') {
-    if (boardId === 'b3') learnKey(run, 'light');
-    const shown = applyDelta(run, status === 'dawn' ? { warmth: -1, stamina: -1 } : { stamina: -1 });
-    run.day += 1;
+    learnKey(run, boardId === 'r2' ? 'door' : 'lure');
+    const shown = applyDelta(run, { warmth: -1 });
     checkFail(run);
     const t = status === 'dawn'
       ? ['동쪽이 밝아 온다. 둑으로 물러나 숨었다.']
       : ['빛이 멈췄다. 누군가 소리쳤지만, 둑 아래 구덩이까지 엎드려 기어갔다.'];
-    t.push(run.over ? '' : '하룻밤을 더 기다린다.');
+    t.push(run.over ? '' : '숨이 가라앉기를 기다려 처음 자리에서 다시.');
     return { title: status === 'dawn' ? '날이 밝는다' : '들켰다', text: t.filter(Boolean), shown };
   }
   return { text: [], shown: [] };

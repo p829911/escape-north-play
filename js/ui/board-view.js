@@ -1,5 +1,5 @@
 // 퍼즐 보드 Canvas 렌더러: 원근 디오라마, 눈·안개·빛. 로직은 core/puzzle.js.
-import { litTiles, guardPos, tileAt, DIR, canAct, step, cairnSight, walkable } from '../core/puzzle.js';
+import { litTiles, seenTiles, tileAt, tileS, crateAt, DIR, canAct, step, walkable, THROW_RANGE } from '../core/puzzle.js';
 
 const P = {
   bg0: '#1a2230', bg1: '#0f141c',
@@ -301,9 +301,13 @@ export class BoardView {
   }
 
   guardPosK(g, k) {
-    const a = guardPos(g, this.prev.t), b = guardPos(g, this.state.t);
+    const b = g, a = (this.prev.g || []).find(x => x.id === g.id) || g;
     const far = Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 1;
     return { x: far ? b.x : lerp(a.x, b.x, k), y: far ? b.y : lerp(a.y, b.y, k), dir: k < 0.5 ? a.dir : b.dir };
+  }
+  crateK(i, k) {
+    const b = this.state.cr[i], a = (this.prev.cr || [])[i] || b;
+    return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), sunk: b.sunk, sinking: b.sunk && !a.sunk };
   }
 
   // ---- 프레임 ----
@@ -325,6 +329,7 @@ export class BoardView {
     this.drawObjects(g, k);
     this.drawBeams(g, k);
     this.drawParticles(g, dt);
+    this.drawNoise(g, now);
     this.drawAlert(g, now);
     this.drawFog(g);
     this.drawCounters(g, k);
@@ -348,18 +353,19 @@ export class BoardView {
     g.restore();
   }
 
-  litAt(t) { return litTiles(this.b, t); }
+  litAt(st) { return litTiles(this.b, typeof st === 'number' ? { ...this.state, t: st } : st); }
 
   drawLights(g, k) {
     if (!this.b.lights.length) return;
     const lc = this.lightCv, lg = lc.getContext('2d');
     lg.setTransform(0.5, 0, 0, 0.5, 0, 0);
     lg.clearRect(0, 0, this.w, this.h);
-    const sets = this.prev.t !== this.state.t ? [[this.prev.t, 1 - k], [this.state.t, k]] : [[this.state.t, 1]];
+    const sets = this.prev !== this.state ? [[this.prev, 1 - k], [this.state, k]] : [[this.state, 1]];
     // 빛 웅덩이: 칸 마스크(가림 반영) 위에 탑에서 멀어질수록 엷어지는 둥근 빛
-    for (const [t, a] of sets) {
+    for (const [st, a] of sets) {
       if (a <= 0.01) continue;
-      const { lit } = this.litAt(t);
+      const t = st.t;
+      const { lit } = this.litAt(st);
       lg.globalCompositeOperation = 'source-over';
       for (const key of lit) {
         const x = key % this.b.W, y = (key / this.b.W) | 0;
@@ -388,7 +394,7 @@ export class BoardView {
     g.restore();
     // 위험 칸은 엷은 실선 테두리로 분명하게
     if (this.state.status === 'play' || this.state.status === 'caught') {
-      const { lit } = this.litAt(this.state.t);
+      const { lit } = this.litAt(this.state);
       g.save(); g.lineWidth = 1; g.strokeStyle = rgb(P.light, 0.42 * k);
       for (const key of lit) {
         const x = key % this.b.W, y = (key / this.b.W) | 0;
@@ -401,7 +407,7 @@ export class BoardView {
     // 다음 차례 빛: 흐린 빛(고스트) + 점선
     if (this.state.status === 'play' && k > 0.6) {
       const ka = (k - 0.6) / 0.4;
-      const cur = this.litAt(this.state.t).lit;
+      const cur = this.litAt(this.state).lit;
       const nx = this.litAt(this.state.t + 1).lit;
       g.save();
       for (const key of nx) {
@@ -473,80 +479,87 @@ export class BoardView {
     g.restore();
   }
 
-  // 경비 순찰길(옅은 점선) + 다음 자리 발자국 화살표 + 교대 남은 차례
+  // 경비: 순찰길(옅은 점선) + 다음 자리 화살표 / 소리를 듣고 가는 중이면 그 자리 표시 + 살피는 남은 차례
   drawPatrols(g, k) {
-    if (!this.b.guards.length) return;
+    if (!this.state.g.length) return;
     g.save(); g.lineCap = 'round';
-    for (const gd of this.b.guards) {
-      const seen = new Set(); const pts = [];
-      for (const r of gd.route) { const key = r[0] + ',' + r[1]; if (!seen.has(key)) { seen.add(key); pts.push(r); } }
-      g.setLineDash([2, 6]); g.strokeStyle = 'rgba(196,212,232,0.28)'; g.lineWidth = 1.4;
-      g.beginPath(); pts.forEach((r, i) => { const p = this.tp(r[0], r[1], 0.02); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.stroke();
-      g.setLineDash([]);
-      if (this.state.status !== 'play' || k < 0.9) continue;
-      const now = guardPos(gd, this.state.t), nx = guardPos(gd, this.state.t + 1);
-      if (now.x !== nx.x || now.y !== nx.y) {
-        const a = this.tp(now.x, now.y, 0.02), b2 = this.tp(nx.x, nx.y, 0.02);
-        const mx = a[0] + (b2[0] - a[0]) * 0.72, my = a[1] + (b2[1] - a[1]) * 0.72;
-        const ang = Math.atan2(b2[1] - a[1], b2[0] - a[0]);
-        g.fillStyle = 'rgba(196,212,232,0.8)';
-        g.beginPath(); g.moveTo(mx + Math.cos(ang) * 7, my + Math.sin(ang) * 7); g.lineTo(mx + Math.cos(ang + 2.4) * 7, my + Math.sin(ang + 2.4) * 7); g.lineTo(mx + Math.cos(ang - 2.4) * 7, my + Math.sin(ang - 2.4) * 7); g.closePath(); g.fill();
-        const tw = this.tileW(nx.x, nx.y);
-        g.strokeStyle = 'rgba(196,212,232,0.55)'; g.lineWidth = 1; g.setLineDash([2, 3]);
-        g.beginPath(); g.ellipse(b2[0], b2[1], tw * 0.2, tw * 0.11, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-      } else {
-        // 서 있는 남은 차례
-        let n = 0; for (let i = 1; i < 8; i++) { const p = guardPos(gd, this.state.t + i); if (p.x === now.x && p.y === now.y) n++; else break; }
-        const head = this.tp(now.x, now.y, 1.3 * (this.figScale || 1) + 0.18);
-        for (let i = 0; i < n; i++) { g.fillStyle = 'rgba(196,212,232,0.8)'; g.beginPath(); g.arc(head[0] + (i - (n - 1) / 2) * 7, head[1], 2.2, 0, Math.PI * 2); g.fill(); }
+    const W0 = this.state.status === 'play' && k >= 0.9;
+    for (const gs of this.state.g) {
+      const gd = this.b.guards.find(d => d.id === gs.id);
+      if (gd.route.length > 1) {
+        const seen = new Set(); const pts = [];
+        for (const r of gd.route) { const key = r[0] + ',' + r[1]; if (!seen.has(key)) { seen.add(key); pts.push(r); } }
+        g.setLineDash([2, 6]); g.strokeStyle = 'rgba(196,212,232,0.28)'; g.lineWidth = 1.4;
+        g.beginPath(); pts.forEach((r, i) => { const p = this.tp(r[0], r[1], 0.02); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.stroke();
+        g.setLineDash([]);
+      }
+      // 제자리(초소): 발밑에 작은 사각 표식
+      if (gs.st !== 'post') {
+        const [px, py] = gd.route[gs.i];
+        const pp = this.tp(px, py, 0.02), tw = this.tileW(px, py);
+        g.strokeStyle = 'rgba(196,212,232,0.35)'; g.lineWidth = 1; g.setLineDash([2, 3]);
+        g.beginPath(); g.ellipse(pp[0], pp[1], tw * 0.2, tw * 0.11, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      }
+      if (!W0) continue;
+      const head = this.tp(gs.x, gs.y, 1.3 * (this.figScale || 1) + 0.22);
+      if (gs.st === 'go') {
+        // 소리 난 곳으로 가는 중: 머리 위 '?' + 목적지 점선
+        const tp = this.tp(gs.tx, gs.ty, 0.03), a = this.tp(gs.x, gs.y, 0.03);
+        g.setLineDash([3, 5]); g.strokeStyle = 'rgba(233,180,140,0.7)'; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(tp[0], tp[1]); g.stroke(); g.setLineDash([]);
+        this.mark(g, head[0], head[1], '?');
+      } else if (gs.st === 'look') {
+        this.mark(g, head[0], head[1], '?');
+        for (let i = 0; i < gs.w; i++) { g.fillStyle = 'rgba(233,180,140,0.85)'; g.beginPath(); g.arc(head[0] + (i - (gs.w - 1) / 2) * 7, head[1] - 13, 2.2, 0, Math.PI * 2); g.fill(); }
+      } else if (gs.st === 'back') {
+        this.mark(g, head[0], head[1], '…');
+      } else if (gd.route.length > 1) {
+        const nx = gd.route[(gs.i + 1) % gd.route.length];
+        if (nx[0] !== gs.x || nx[1] !== gs.y) {
+          const a = this.tp(gs.x, gs.y, 0.02), b2 = this.tp(nx[0], nx[1], 0.02);
+          const mx = a[0] + (b2[0] - a[0]) * 0.72, my = a[1] + (b2[1] - a[1]) * 0.72;
+          const ang = Math.atan2(b2[1] - a[1], b2[0] - a[0]);
+          g.fillStyle = 'rgba(196,212,232,0.8)';
+          g.beginPath(); g.moveTo(mx + Math.cos(ang) * 7, my + Math.sin(ang) * 7); g.lineTo(mx + Math.cos(ang + 2.4) * 7, my + Math.sin(ang + 2.4) * 7); g.lineTo(mx + Math.cos(ang - 2.4) * 7, my + Math.sin(ang - 2.4) * 7); g.closePath(); g.fill();
+        }
       }
     }
     g.restore();
   }
 
-  // 위험: t 차례에 그 칸이 빛·시야 안인가
-  dangerAt(x, y, t) {
-    const key = y * this.b.W + x;
-    const { lit } = this.litAt(t);
-    if (lit.has(key)) return 'light';
-    if (this.visionTiles(t).has(key)) return 'guard';
-    for (const gd of this.b.guards) { const p = guardPos(gd, t); if (p.x === x && p.y === y) return 'guard'; }
-    return null;
+  mark(g, x, y, ch) {
+    g.save();
+    g.fillStyle = 'rgba(12,16,24,0.75)'; g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(233,180,140,0.8)'; g.lineWidth = 1; g.stroke();
+    g.fillStyle = '#efc4a3'; g.font = '600 11px "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(ch, x, y + 0.5);
+    g.restore();
   }
 
-  // 칸 살펴보기: 앞으로 8차례 동안 언제 빛·시야에 드는지
-  timeline(x, y) {
-    const t0 = this.state.t, out = [];
-    const hide = this.b.tiles[y][x] === 'h' || this.b.tiles[y][x] === 'E';
-    for (let i = 0; i < 8; i++) out.push(hide ? (this.dangerAt(x, y, t0 + i) === 'guard' && this.b.guards.some(gd => { const p = guardPos(gd, t0 + i); return p.x === x && p.y === y; }) ? 'guard' : null) : this.dangerAt(x, y, t0 + i));
-    return { cells: out, hide };
+  // 칸 이름(살펴보기): 계산된 위험 대신 규칙만 말한다
+  tileName(x, y) {
+    const t = tileS(this.b, this.state, x, y);
+    if (crateAt(this.state, x, y) >= 0) return '문짝 · 밀 수 있다 · 빛과 눈을 가린다';
+    return { '.': '눈 덮인 둑', I: '두꺼운 얼음', i: '얇은 얼음 · 무게 1까지', h: '갈대 · 안에 있으면 보이지 않는다', w: '낮은 담 · 넘으면 소리가 난다', '~': '물', '=': '문짝 다리', E: '건너편', g: '담 밑 틈' }[t] || '';
   }
 
   drawInspect(g, now) {
     const tgt = this.hover || (this.inspect && now < this.inspect.until ? this.inspect : null);
-    if (!tgt || this.state.status !== 'play' || this.k < 0.9) return;
-    if (!this.walk(tgt.x, tgt.y)) return;
-    const { cells, hide } = this.timeline(tgt.x, tgt.y);
-    const first = cells.findIndex(c => c);
-    const label = hide && first < 0 ? '숨는 곳 · 보이지 않는다' : first === 0 ? '지금 위험' : first === 1 ? '다음 차례에 위험' : first > 1 ? `${first}차례 뒤 위험` : '8차례 동안 안전';
+    if (!tgt || this.state.status !== 'play' || this.k < 0.9 || this.throwMode) return;
+    if (tileAt(this.b, tgt.x, tgt.y) === null) return;
+    const label = this.tileName(tgt.x, tgt.y);
+    if (!label) return;
     const p = this.tp(tgt.x, tgt.y, 0.02), tw = this.tileW(tgt.x, tgt.y);
     g.save();
-    // 칸 테두리
     const q = this.quad(tgt.x, tgt.y, 0.04, 0.01);
     g.strokeStyle = 'rgba(236,240,244,0.55)'; g.lineWidth = 1.2; g.beginPath(); q.forEach((pp, i) => i ? g.lineTo(pp[0], pp[1]) : g.moveTo(pp[0], pp[1])); g.closePath(); g.stroke();
     g.font = '500 12px "Noto Sans KR", sans-serif';
-    const tw2 = Math.max(g.measureText(label).width, 8 * 11) + 20;
-    let bx = p[0] - tw2 / 2, by = p[1] - tw * 0.55 - 46;
+    const tw2 = g.measureText(label).width + 20;
+    let bx = p[0] - tw2 / 2, by = p[1] - tw * 0.55 - 34;
     bx = Math.max(8, Math.min(this.w - tw2 - 8, bx)); by = Math.max(8, by);
-    g.fillStyle = 'rgba(12,16,24,0.86)'; roundRect(g, bx, by, tw2, 40, 6); g.fill();
+    g.fillStyle = 'rgba(12,16,24,0.86)'; roundRect(g, bx, by, tw2, 26, 6); g.fill();
     g.strokeStyle = 'rgba(141,150,163,0.35)'; g.lineWidth = 1; g.stroke();
-    g.fillStyle = first === 0 ? '#e9b48c' : '#d6dbe1'; g.textBaseline = 'top'; g.fillText(label, bx + 10, by + 6);
-    for (let i = 0; i < 8; i++) {
-      const cx = bx + 10 + i * 11, cy = by + 26;
-      g.fillStyle = cells[i] === 'light' ? rgb(P.light, 0.9) : cells[i] === 'guard' ? 'rgba(196,212,232,0.9)' : 'rgba(141,150,163,0.25)';
-      g.fillRect(cx, cy, 8, 7);
-      if (i === 0) { g.strokeStyle = 'rgba(236,240,244,0.7)'; g.strokeRect(cx - 1.5, cy - 1.5, 11, 10); }
-    }
+    g.fillStyle = '#d6dbe1'; g.textBaseline = 'middle'; g.fillText(label, bx + 10, by + 13.5);
     g.restore();
   }
 
@@ -580,24 +593,12 @@ export class BoardView {
     }
   }
 
-  visionTiles(t, includeUnknownCairns = true) {
-    const out = new Set();
-    const watchers = this.b.guards.map(gd => guardPos(gd, t));
-    if (includeUnknownCairns) for (const c of this.b.cairns) if (!this.state.known[c.id]) watchers.push(c);
-    for (const w of watchers) {
-      const d = DIR[w.dir];
-      for (let i = 1; i <= this.b.vision; i++) {
-        const x = w.x + d[0] * i, y = w.y + d[1] * i;
-        const tt = tileAt(this.b, x, y);
-        if (tt === null || '#T'.includes(tt)) break;
-        out.add(y * this.b.W + x);
-      }
-    }
-    return out;
+  visionTiles(st, includeUnknownCairns = true) {
+    return seenTiles(this.b, st || this.state, { cairnsReal: includeUnknownCairns });
   }
 
   drawVision(g, k) {
-    const cur = this.visionTiles(this.state.t);
+    const cur = this.visionTiles(this.state);
     g.save();
     for (const key of cur) {
       const x = key % this.b.W, y = (key / this.b.W) | 0;
@@ -605,16 +606,6 @@ export class BoardView {
       g.fillStyle = rgb(P.cool, 0.13 * k + 0.02);
       g.beginPath(); q.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fill();
       g.strokeStyle = rgb(P.cool, 0.35 * k); g.lineWidth = 1; g.stroke();
-    }
-    if (this.state.status === 'play' && k > 0.95) {
-      const nx = this.visionTiles(this.state.t + 1);
-      g.setLineDash([2, 4]); g.strokeStyle = rgb(P.cool, 0.4);
-      for (const key of nx) {
-        if (cur.has(key)) continue;
-        const x = key % this.b.W, y = (key / this.b.W) | 0;
-        const q = this.quad(x, y, 0.14, 0.01);
-        g.beginPath(); q.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.stroke();
-      }
     }
     g.restore();
   }
@@ -631,30 +622,53 @@ export class BoardView {
   drawTargets(g) {
     if (this.k < 0.9) return;
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 3);
+    if (this.throwMode) { this.drawThrow(g, pulse); return; }
     for (const t of this.targets()) {
       const p = this.tp(t.x, t.y, 0.02), tw = this.tileW(t.x, t.y);
       const hov = this.hover && this.hover.x === t.x && this.hover.y === t.y;
-      const nx = step(this.b, this.state, { type: 'move', dx: t.dx, dy: t.dy });
-      const bad = nx && (nx.status === 'caught' || nx.status === 'fell');
-      if (bad) {
-        // 가면 들키는 칸: 주황 X
-        g.strokeStyle = `rgba(214,128,84,${hov ? 0.95 : 0.6 + pulse * 0.2})`; g.lineWidth = 2; g.lineCap = 'round';
-        const r = tw * 0.07;
-        g.beginPath(); g.moveTo(p[0] - r, p[1] - r * 0.6); g.lineTo(p[0] + r, p[1] + r * 0.6); g.moveTo(p[0] + r, p[1] - r * 0.6); g.lineTo(p[0] - r, p[1] + r * 0.6); g.stroke();
+      if (crateAt(this.state, t.x, t.y) >= 0) {
+        // 문짝을 미는 방향 화살표
+        const a = this.tp(t.x, t.y, 0.05), b2 = this.tp(t.x + t.dx, t.y + t.dy, 0.05);
+        const ang = Math.atan2(b2[1] - a[1], b2[0] - a[0]);
+        const mx = a[0] + (b2[0] - a[0]) * 0.55, my = a[1] + (b2[1] - a[1]) * 0.55;
+        g.save(); g.strokeStyle = `rgba(236,240,244,${hov ? 0.95 : 0.5 + pulse * 0.3})`; g.lineWidth = 2; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(mx, my); g.stroke();
+        g.beginPath(); g.moveTo(mx + Math.cos(ang) * 6, my + Math.sin(ang) * 6); g.lineTo(mx + Math.cos(ang + 2.5) * 6, my + Math.sin(ang + 2.5) * 6); g.moveTo(mx + Math.cos(ang) * 6, my + Math.sin(ang) * 6); g.lineTo(mx + Math.cos(ang - 2.5) * 6, my + Math.sin(ang - 2.5) * 6); g.stroke();
+        g.restore();
         continue;
       }
       g.fillStyle = `rgba(236,240,244,${hov ? 0.95 : 0.55 + pulse * 0.3})`;
       g.beginPath(); g.ellipse(p[0], p[1], tw * 0.085, tw * 0.05, 0, 0, Math.PI * 2); g.fill();
       if (hov) { g.strokeStyle = 'rgba(236,240,244,0.5)'; g.lineWidth = 1; g.beginPath(); g.ellipse(p[0], p[1], tw * 0.2, tw * 0.12, 0, 0, Math.PI * 2); g.stroke(); }
-      // 담: 소리 반경
-      if (this.b.tiles[t.y][t.x] === 'w' && (hov || this.targets().length)) {
-        g.save(); g.setLineDash([2, 5]); g.strokeStyle = `rgba(236,240,244,${hov ? 0.5 : 0.18})`;
-        const r = this.b.noise;
-        const pts = [[t.x, t.y - r], [t.x + r, t.y], [t.x, t.y + r], [t.x - r, t.y]].map(([x, y]) => this.tp(x, y, 0.02));
-        g.beginPath(); pts.forEach((p2, i) => i ? g.lineTo(p2[0], p2[1]) : g.moveTo(p2[0], p2[1])); g.closePath(); g.stroke();
-        g.restore();
-      }
+      // 담: 소리가 닿는 범위
+      if (tileS(this.b, this.state, t.x, t.y) === 'w') this.drawEar(g, t.x, t.y, hov ? 0.55 : 0.2);
     }
+  }
+
+  // 소리가 닿는 범위(맨해튼 반경)
+  drawEar(g, x, y, a) {
+    const r = this.b.noise;
+    g.save(); g.setLineDash([2, 5]); g.strokeStyle = `rgba(233,180,140,${a})`; g.lineWidth = 1.2;
+    const pts = [[x, y - r - 0.5], [x + r + 0.5, y], [x, y + r + 0.5], [x - r - 0.5, y]].map(([X, Y]) => this.proj(this.wx(X), 0.02, this.wz(Y)));
+    g.beginPath(); pts.forEach((p2, i) => i ? g.lineTo(p2[0], p2[1]) : g.moveTo(p2[0], p2[1])); g.closePath(); g.stroke();
+    g.restore();
+  }
+
+  throwTargets() {
+    const s = this.state; const me = s.active === 'p' ? s.p : s.c; const out = [];
+    for (let y = 0; y < this.b.H; y++) for (let x = 0; x < this.b.W; x++) if (canAct(this.b, s, { type: 'throw', x, y })) out.push({ x, y });
+    return out;
+  }
+
+  drawThrow(g, pulse) {
+    const hv = this.hover;
+    for (const t of this.throwTargets()) {
+      const p = this.tp(t.x, t.y, 0.02), tw = this.tileW(t.x, t.y);
+      const on = hv && hv.x === t.x && hv.y === t.y;
+      g.strokeStyle = `rgba(233,180,140,${on ? 0.95 : 0.35 + pulse * 0.2})`; g.lineWidth = on ? 2 : 1.2;
+      g.beginPath(); g.ellipse(p[0], p[1], tw * 0.14, tw * 0.08, 0, 0, Math.PI * 2); g.stroke();
+    }
+    if (hv && this.throwTargets().some(t => t.x === hv.x && t.y === hv.y)) this.drawEar(g, hv.x, hv.y, 0.7);
   }
 
   // ---- 물체·인물 (뒤에서 앞으로) ----
@@ -671,11 +685,22 @@ export class BoardView {
     }
     // 판 바깥에 선 탐조등 탑
     for (const l of this.b.lights) if (tileAt(this.b, l.x, l.y) === null) items.push({ z: l.y, f: () => { this.drawLedge(g, l.x, l.y); this.drawTower(g, l.x, l.y, k); } });
-    const lit = this.litAt(this.state.t).lit;
-    for (const gd of this.b.guards) {
+    const lit = this.litAt(this.state).lit;
+    this.state.g.forEach((gd, gi) => {
       const p = this.guardPosK(gd, k);
+      // 같은 칸에 선 경비는 살짝 비켜 그린다(둘이 한 사람처럼 보이지 않게)
+      const mates = this.state.g.filter(o => o.x === gd.x && o.y === gd.y);
+      if (mates.length > 1) { const j = mates.indexOf(gd); p.x += (j - (mates.length - 1) / 2) * 0.34; p.y -= 0.12 * j; }
       items.push({ z: p.y + 0.1, f: () => this.drawFigure(g, p.x, p.y, 'guard', { dir: p.dir, breathe: true, id: gd.id }) });
-    }
+    });
+    // 문짝(짐짝)·문짝 다리·돌
+    this.state.cr.forEach((c, i) => {
+      const p = this.crateK(i, k);
+      if (c.sunk && !p.sinking) items.push({ z: c.y - 0.45, f: () => this.drawPlank(g, c.x, c.y, 1) });
+      else if (p.sinking) items.push({ z: c.y - 0.45, f: () => { this.drawPlank(g, c.x, c.y, k); if (k < 1) { g.save(); g.globalAlpha = 1 - k; this.drawCrate(g, p.x, p.y, -0.3 * k); g.restore(); } } });
+      else items.push({ z: p.y + 0.08, f: () => this.drawCrate(g, p.x, p.y, 0) });
+    });
+    this.b.pickups.forEach((pk, i) => { if (!(this.state.picked & (1 << i))) items.push({ z: pk.y - 0.2, f: () => this.drawStone(g, pk.x, pk.y) }); });
     for (const c of this.b.cairns) {
       items.push({ z: c.y + 0.1, f: () => this.drawCairn(g, c) });
     }
@@ -694,6 +719,67 @@ export class BoardView {
     }
     items.sort((a, b) => a.z - b.z);
     for (const it of items) it.f();
+  }
+
+  // 문짝: 눕혀 세운 낡은 나무 문 (빛과 눈을 가린다)
+  drawCrate(g, x, y, sink = 0) {
+    this.shadow(g, x, y, 0.5);
+    const X = this.wx(x), Z = this.wz(y), w = 0.4, d = 0.12, hh = 0.62 + sink;
+    const front = [this.proj(X - w, sink, Z + d), this.proj(X + w, sink, Z + d), this.proj(X + w, hh, Z + d), this.proj(X - w, hh, Z + d)];
+    const top = [this.proj(X - w, hh, Z + d), this.proj(X + w, hh, Z + d), this.proj(X + w, hh, Z - d), this.proj(X - w, hh, Z - d)];
+    const side = [this.proj(X + w, sink, Z + d), this.proj(X + w, sink, Z - d), this.proj(X + w, hh, Z - d), this.proj(X + w, hh, Z + d)];
+    g.fillStyle = '#211a14'; poly(g, side); g.fill();
+    const gr = g.createLinearGradient(0, front[2][1], 0, front[0][1]);
+    gr.addColorStop(0, '#5a4a3a'); gr.addColorStop(1, '#2e251d');
+    g.fillStyle = gr; poly(g, front); g.fill();
+    // 판자 줄
+    g.strokeStyle = 'rgba(14,10,8,0.55)'; g.lineWidth = 1;
+    for (let i = 1; i < 4; i++) { const a = this.proj(X - w + 2 * w * i / 4, sink, Z + d + 0.001), b2 = this.proj(X - w + 2 * w * i / 4, hh, Z + d + 0.001); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b2[0], b2[1]); g.stroke(); }
+    // 가로 띠
+    for (const hy of [0.18, 0.46]) { const a = this.proj(X - w, sink + hy * (hh - sink) / 0.62, Z + d + 0.002), b2 = this.proj(X + w, sink + hy * (hh - sink) / 0.62, Z + d + 0.002); g.strokeStyle = 'rgba(20,15,10,0.7)'; g.lineWidth = 2; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b2[0], b2[1]); g.stroke(); }
+    g.fillStyle = '#c9d0d8'; g.globalAlpha *= 0.8; poly(g, top); g.fill(); g.globalAlpha /= 0.8;
+  }
+
+  // 물·얇은 얼음에 빠뜨린 문짝 = 판자 다리
+  drawPlank(g, x, y, k = 1) {
+    const X = this.wx(x), Z = this.wz(y), w = 0.46 * Math.min(1, k * 1.2), d = 0.4;
+    const q = [this.proj(X - w, 0.015, Z - d), this.proj(X + w, 0.015, Z - d), this.proj(X + w, 0.015, Z + d), this.proj(X - w, 0.015, Z + d)];
+    g.save(); g.globalAlpha *= Math.min(1, k * 1.5);
+    g.fillStyle = '#3d3229'; poly(g, q); g.fill();
+    g.strokeStyle = 'rgba(14,10,8,0.6)'; g.lineWidth = 1;
+    for (let i = 1; i < 4; i++) { const a = this.proj(X - w, 0.016, Z - d + 2 * d * i / 4), b2 = this.proj(X + w, 0.016, Z - d + 2 * d * i / 4); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b2[0], b2[1]); g.stroke(); }
+    g.strokeStyle = 'rgba(200,210,222,0.25)'; poly(g, q); g.stroke();
+    g.restore();
+  }
+
+  drawStone(g, x, y) {
+    const p = this.tp(x, y, 0.01), tw = this.tileW(x, y);
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.5);
+    g.save();
+    g.strokeStyle = `rgba(233,180,140,${0.25 + pulse * 0.25})`; g.lineWidth = 1;
+    g.beginPath(); g.ellipse(p[0], p[1], tw * 0.18, tw * 0.1, 0, 0, Math.PI * 2); g.stroke();
+    for (const [ox, oy, r] of [[-0.05, 0, 0.06], [0.05, 0.01, 0.045], [0, -0.02, 0.04]]) {
+      g.fillStyle = '#566173'; g.beginPath(); g.ellipse(p[0] + ox * tw, p[1] + oy * tw - r * tw * 0.4, r * tw, r * tw * 0.65, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(200,210,222,0.5)'; g.beginPath(); g.ellipse(p[0] + ox * tw - r * tw * 0.2, p[1] + oy * tw - r * tw * 0.75, r * tw * 0.5, r * tw * 0.22, 0, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+
+  // 소리: 퍼져 나가는 고리
+  drawNoise(g, now) {
+    const s = this.state;
+    if (!s.noise || this.prev === s) return;
+    const e = (now - this.t0) / 1100;
+    if (e > 1) return;
+    const p = this.tp(s.noise.x, s.noise.y, 0.03), tw = this.tileW(s.noise.x, s.noise.y);
+    g.save();
+    for (let i = 0; i < 3; i++) {
+      const k = Math.max(0, Math.min(1, e * 1.4 - i * 0.18));
+      if (k <= 0 || k >= 1) continue;
+      g.strokeStyle = `rgba(233,180,140,${0.7 * (1 - k)})`; g.lineWidth = 1.6;
+      g.beginPath(); g.ellipse(p[0], p[1], tw * (0.15 + k * (this.b.noise + 0.5)), tw * (0.08 + k * (this.b.noise + 0.5)) * 0.55, 0, 0, Math.PI * 2); g.stroke();
+    }
+    g.restore();
   }
 
   drawHands(g, a, b) {
@@ -1091,10 +1177,12 @@ export class BoardView {
   }
 
   // ---- 입력 ----
-  hit(px, py) {
-    // 실루엣 먼저
+  hit(px, py, prefer = null) {
+    // 지금 누를 수 있는 칸(이동·던지기 목표)이 먼저 — 키 큰 실루엣이 뒤 칸을 가려도 누를 수 있게
+    if (prefer) for (const t of prefer) if (inPoly(px, py, this.quad(t.x, t.y))) return { x: t.x, y: t.y };
+    // 실루엣
     const s = this.state;
-    const figs = [...this.b.guards.map(gd => ({ id: gd.id, ...guardPos(gd, s.t) })), ...this.b.cairns];
+    const figs = [...s.g, ...this.b.cairns];
     for (const f of figs) {
       const foot = this.tp(f.x, f.y), head = this.tp(f.x, f.y, 1.3 * (this.figScale || 1));
       const w = this.tileW(f.x, f.y) * 0.3;

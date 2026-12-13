@@ -1,188 +1,177 @@
-// 퍼즐 보드 데이터. 배치만으로 새 보드를 만든다.
-// grid 기호: . 눈  # 바위(마을 보드는 집)  ~ 물  I 두꺼운 얼음  i 얇은 얼음  h 숨을 곳(갈대)  w 소리 나는 담
-//            g 담 밑 틈(소년만)  S 출발  C 동행 출발  E 건너편  T 탐조등 탑
-// 가르치는 순서: 한 판에 새 규칙 하나(rule). 앞에서 배운 규칙은 다시 섞는다.
-// variants: 인물별로 바뀌는 칸(같은 규칙, 다른 정답 — 예: 엄마와 딸은 딸이 먼저 얇은 얼음).
-
-// 순찰 경로 만들기: waypoints = [[x,y,{wait:n, face:'S'}], ...] 를 돌아 다시 처음으로
-export function patrol(points, { pingpong = false } = {}) {
-  const pts = pingpong ? [...points, ...points.slice(1, -1).reverse()] : points;
-  const route = [];
-  for (let i = 0; i < pts.length; i++) {
-    const [x, y, o = {}] = pts[i];
-    const [nx, ny] = pts[(i + 1) % pts.length];
-    const face0 = o.face || dirTo(x, y, nx, ny);
-    for (let w = 0; w < (o.wait || 0); w++) route.push([x, y, o.face || face0]);
-    let cx = x, cy = y;
-    const d = dirTo(x, y, nx, ny);
-    route.push([cx, cy, d]);
-    while (true) {
-      cx += Math.sign(nx - cx); cy += Math.sign(ny - cy);
-      if (cx === nx && cy === ny) break;
-      route.push([cx, cy, d]);
-    }
-  }
-  return route;
-}
-
-function dirTo(x, y, nx, ny) {
-  const dx = Math.sign(nx - x), dy = Math.sign(ny - y);
-  if (dx === 0 && dy === 0) return 'S';
-  return (dy < 0 ? 'N' : dy > 0 ? 'S' : '') + (dx > 0 ? 'E' : dx < 0 ? 'W' : '');
-}
+// 퍼즐 보드 데이터 v4 — 강 건너기 2판, 판마다 '한 가지 깨달음'. 인물마다 같은 장면, 다른 깨달음(variants).
+// grid 기호: . 눈  # 바위  ~ 물  I 두꺼운 얼음  i 얇은 얼음  h 갈대  w 낮은 담(넘으면 소리)
+//            g 담 밑 틈(아이만)  S 출발  C 동행 출발  E 건너편  B 문짝(밀 수 있다, 빛·눈을 가린다, 물·얇은 얼음에 빠지면 다리)
+// guards: 제자리 초소 {x,y,dir} 또는 순찰 {route}. shift: 교대 시간에 빠지는 경비, bribe: 매수하면 길을 비켜 주는 경비
+// trib: '좁고 덜 언 지류'를 골랐을 때의 격자(얇은 얼음이 많다)
+// 계획 조건은 prepareBoard(def, { rain, shift, trib, bribe, alert, extraStones })로 들어온다.
+//
+// 설계 기준(재미 지표, tools/solve.mjs가 잰다): 최단 3~6수(두 사람은 합쳐 9수까지), 상호작용 ≥1(없이는 못 푼다),
+// 탐욕 경로(곧장 가기) 실패, 기다림 ≤1, 최단 해법 수 적게. 예고는 규칙(시선·소리 범위)까지만, 해법은 힌트를 눌러야.
 
 export const BOARDS = [
   {
-    id: 'b1', name: '뒷길', section: 'village', theme: 'village', rule: 'move',
-    testimony: [4, 5],
+    id: 'r1', name: '초소', section: 'river', theme: 'river',
+    testimony: [9, 4, 15],
     turnLimit: 30,
+    // 소년(기준): 돌 하나, 경비 둘. 둘 다 들리는 자리에 던지면 둘이 한데 모여 문을 비운다.
     grid: [
-      '#EE##',
-      '#...#',
-      '#.#.#',
-      '#.#.#',
-      '#.CS#',
+      'EEEEE',
+      '##.##',
+      '.~.I.',
+      '...I.',
+      '...S.',
     ],
-    hint: ['밝게 깜박이는 점이 갈 수 있는 칸이다. 눌러서 한 칸씩 옮긴다.', '맨 위 줄(골목 끝)에 닿으면 끝난다.'],
-  },
-  {
-    id: 'b2', name: '초소 불빛', section: 'village', theme: 'village', rule: 'fixedLight',
-    testimony: [9, 15],
-    turnLimit: 30,
-    grid: [
-      '#EE###',
-      '#...##',
-      '#....#',
-      '#.##.T',
-      '#....#',
-      '#.SC.#',
+    trib: [
+      'EEEEE',
+      '##.##',
+      'i~.Ii',
+      'i..I.',
+      '...S.',
     ],
-    lights: [{ x: 5, y: 3, range: 5.5, seq: ['W'] }],
-    hint: ['이 불빛은 움직이지 않는다. 빛 웅덩이 안 칸만 피하면 된다.', '집 뒤에는 그늘이 진다. 그늘을 따라 돌아간다.'],
-  },
-  {
-    id: 'b3', name: '탐조등', section: 'river', theme: 'river', rule: 'rotLight',
-    testimony: [4, 9],
-    turnLimit: 30,
-    grid: [
-      'EEEEEE',
-      '#.....',
-      'IIIIII',
-      'IIIIII',
-      'IIIIII',
-      '..SC..',
-    ],
-    lights: [{ x: 6, y: 1, range: 5, seq: ['W', 'SW', 'S', 'SW'] }],
-    hint: ['빛은 매 차례 같은 순서로 돈다. 탑 아래 점이 몇 개인지 세어 봐.', '흐린 빛이 다음 차례에 빛이 닿을 칸이다. 거기를 피해 기다렸다 간다.'],
-  },
-  {
-    id: 'b4', name: '갈대', section: 'river', theme: 'river', rule: 'hide',
-    testimony: [5, 9],
-    turnLimit: 30,
-    grid: [
-      'EEEEEE',
-      '......',
-      'hhIhII',
-      'IhhII#',
-      'IIhIII',
-      '..SC..',
-    ],
-    lights: [{ x: 6, y: 2, range: 6.5, seq: ['W', 'NW', 'N', 'NW'] }],
-    hint: ['갈대 칸 안에 있으면 빛이 닿아도 보이지 않는다.', '갈대에서 갈대로. 빛이 지나간 다음에 나온다.'],
-  },
-  {
-    id: 'b5', name: '얇은 얼음', section: 'river', theme: 'river', rule: 'thin',
-    testimony: [3, 4, 12],
-    turnLimit: 36,
-    grid: [
-      'EEEEEEE',
-      '...h...',
-      'Ih~i~~~',
-      'hh~i~~~',
-      '~h~i~~~',
-      '..h....',
-      '#..SC.#',
-    ],
-    lights: [{ x: -1, y: 3, range: 5, seq: ['SE', 'S', 'SW', 'S'] }],
-    hint: ['가운데 얼음은 얇다. 무게 1까지만 견딘다. 지금 무게는 위에 적혀 있다.', '무거우면 양쪽 끝 두꺼운 얼음으로 돌아간다.'],
-  },
-  {
-    id: 'b6', name: '경비', section: 'river', theme: 'river', rule: 'guard',
-    testimony: [9, 4],
-    turnLimit: 36,
-    grid: [
-      'EEEEEEE',
-      '.......',
-      '#I#hI#I',
-      '#I~IIII',
-      'I#IIhII',
-      '.......',
-      '..SC...',
-    ],
-    lights: [{ x: 7, y: 3, range: 3.5, seq: ['NW', 'W', 'SW', 'W'] }],
     guards: [
-      { route: patrol([[2, 1, { wait: 1, face: 'S' }], [4, 1, { wait: 3, face: 'S' }]], { pingpong: true }) },
+      { x: 2, y: 1, dir: 'S', bribe: true },   // 문(둑의 틈)을 지키는 경비
+      { x: 3, y: 3, dir: 'W', shift: true },   // 얼음 위에서 다가오는 길을 보는 경비
     ],
-    hint: ['경비는 정해진 길을 오간다. 앞쪽 두 칸을 본다. 끝에서 잠깐 서서 교대한다.', '발자국 화살표가 다음에 설 자리다. 등을 돌린 사이 건넌다.'],
+    stones: 1,
+    aha: '돌 하나로 경비 둘을 한데 모은다 — 둘 다 들리는 자리에 던지면 문이 빈다.',
+    intro: '경비 둘. 하나는 둑의 틈에 서 있고, 하나는 얼음 위 길을 본다.',
+    hint: ['돌이 떨어진 자리 두 칸 안의 경비는 모두 그리로 간다. 둘 다 들을 수 있는 자리가 있다.'],
+    variants: {
+      // 목발: 느리다(한 칸에 두 차례). 한 번 끈 경비는 금방 돌아온다 → 돌을 하나 더 던져 붙잡아 둔다.
+      crutch: {
+        stones: 2,
+        aha: '느리니까 돌 하나로는 모자라다 — 두 번째 돌로 돌아오는 경비를 한 번 더 붙잡는다.',
+        hint: ['한 번 끈 경비는 두 차례 살피고 돌아온다. 한 칸에 두 차례가 드는 몸으로는 그 사이에 못 지난다. 돌이 둘이다.'],
+      },
+      // 엄마와 딸: 갈대에 먼저 숨고, 돌 하나로 둘을 모은 뒤 딸이 앞장서 경비가 비운 자리로.
+      mother: {
+        grid: [
+          'EEEEE',
+          '##.##',
+          '#~.I.',
+          '#.hI.',
+          '#..SC',
+        ],
+        trib: [
+          'EEEEE',
+          '##.##',
+          '#~.Ii',
+          '#.hI.',
+          '#..SC',
+        ],
+        guards: [
+          { x: 2, y: 1, dir: 'S', bribe: true },
+          { x: 3, y: 3, dir: 'E', shift: true },
+        ],
+        stones: 1,
+        aha: '먼저 갈대에 숨어 거리를 좁힌 뒤 돌 — 딸이 앞장서 경비가 비운 자리를 밟고 간다.',
+        intro: '둘이라 한 줄로 걷는다. 뒷사람이 늘 한 칸 늦다.',
+        hint: ['둘이 한 줄이면 뒤에 선 사람이 늦는다. 돌을 던지기 전에 갈대까지 다가가 있어야 한다.'],
+      },
+      // 노모를 업은 아들: 얼음 위 '경비' 하나는 돌탑이다(#15). 살펴보면 길이 하나 줄어든다.
+      elder: {
+        guards: [{ x: 2, y: 1, dir: 'S', bribe: true }],
+        cairns: [{ x: 1, y: 3, dir: 'E' }],
+        stones: 1,
+        infoSolve: true,
+        aha: '서 있는 것이 다 사람은 아니다 — 숨 쉬지 않는 쪽을 살펴보고, 돌은 진짜 경비에게.',
+        intro: '경비 둘. 하나는 입김이 오르지 않는다.',
+        hint: ['둘 중 하나는 숨을 쉬지 않는다. 세 칸 안에서 눌러 살펴본다.'],
+      },
+    },
   },
   {
-    id: 'b7', name: '담', section: 'river', theme: 'river', rule: 'wall',
-    testimony: [15, 11],
-    turnLimit: 36,
+    id: 'r2', name: '얼음 틈', section: 'river', theme: 'river',
+    testimony: [3, 4, 14],
+    turnLimit: 30,
+    // 소년(기준): 건너편 탑의 빛이 얼음 둑길을 비춘다. 문짝 뒤 그림자에 숨어 문짝을 밀며 건넌다.
     grid: [
-      'EEEEEEE',
-      '.......',
-      '##II#II',
-      'wgw.www',
-      '.......',
-      '#.....#',
-      '.SC....',
+      'EEEEE',
+      '~h.h~',
+      '~~I~~',
+      '~.B.~',
+      '.....',
+      '..S..',
     ],
-    lights: [],
-    guards: [
-      { route: patrol([[2, 1, { wait: 1, face: 'S' }], [4, 1, { wait: 1, face: 'S' }]], { pingpong: true }) },
+    trib: [
+      'EEEEE',
+      '~h.h~',
+      '~iIi~',
+      '~.B.~',
+      '.....',
+      '..S..',
     ],
-    hint: ['담을 넘으면 소리가 난다. 두 칸 안에 경비가 있으면 듣는다.', '담에 손을 대기 전에 경비가 얼마나 먼지 본다. 문(빈 칸)은 소리가 안 난다.'],
-  },
-  {
-    id: 'b8', name: '돌탑', section: 'river', theme: 'river', rule: 'cairn',
-    testimony: [15, 11],
-    turnLimit: 40,
-    grid: [
-      'EEEEEEE',
-      '.##...h',
-      'IIIIIII',
-      'IIII~hI',
-      '..h.h..',
-      'www.www',
-      '.......',
-      '..h....',
-      '.SC....',
-    ],
-    lights: [{ x: -1, y: 2, range: 5.5, seq: ['SW', 'S', 'SE', 'S'] }],
-    cairns: [{ x: 1, y: 3, dir: 'E' }],
-    guards: [
-      { route: patrol([[1, 6, { wait: 1, face: 'S' }], [4, 6, { wait: 3, face: 'S' }]], { pingpong: true }) },
-    ],
-    // 업은 사람은 담을 못 넘는다 → 문이 하나 더(넓은 문)
-    variants: { elder: { grid: ['EEEEEEE', '.##...h', 'IIIIIII', 'IIII~hI', '..h.h..', 'ww..www', '.......', '..h....', '.SC....'] } },
-    hint: ['서 있는 것이 다 사람은 아니다. 숨을 쉬는지, 입김이 나는지 본다.', '가까이 가서 눌러 살피면 정체가 드러난다(한 차례).'],
+    lights: [{ x: 2, y: -1, range: 6.5, seq: ['S'] }],
+    aha: '문짝은 길을 막는 게 아니라 방패다 — 그 그림자에 붙어 밀며 건넌다.',
+    intro: '건너편 탑의 빛이 둑길을 똑바로 비춘다. 길 한가운데 낡은 문짝이 하나.',
+    hint: ['빛은 문짝을 지나지 못한다. 문짝 바로 뒤 칸은 어둡다.'],
+    variants: {
+      // 엄마와 딸(#3 가장 가벼운 사람이 먼저): 딸이 얇은 얼음으로 먼저 건너가 담을 넘는 소리로 경비를 끈다.
+      mother: {
+        grid: [
+          'EEEEE',
+          '##..w',
+          '#...i',
+          '##.#i',
+          '#.SC.',
+        ],
+        trib: [
+          'EEEEE',
+          '##..w',
+          '#..ii',
+          '##.#i',
+          '#.SC.',
+        ],
+        lights: [],
+        guards: [{ x: 3, y: 2, dir: 'W' }],
+        aha: '가장 가벼운 사람이 먼저 — 딸이 얇은 얼음을 건너 담을 넘는 소리로 경비를 끌어 엄마 길을 연다.',
+        intro: '경비가 엄마가 지날 얼음 길을 보고 있다. 오른쪽 얼음은 얇다.',
+        hint: ['딸은 가볍다. 얇은 얼음 끝의 낮은 담을 넘으면 소리가 난다. 그 소리는 두 칸 안의 경비가 듣는다.'],
+      },
+      // 노모를 업은 아들(#14): 얇은 얼음도 담도 못 넘는다. 문짝을 옆으로 밀어 경비가 안 보는 쪽 물에 빠뜨려 다리로.
+      elder: {
+        grid: [
+          'EEEEE',
+          '#~i~#',
+          '#.BS#',
+          '#...#',
+        ],
+        trib: [
+          'EEEEE',
+          '#iii#',
+          '#.BS#',
+          '#...#',
+        ],
+        lights: [],
+        guards: [],
+        aha: '업은 몸으로는 얇은 얼음을 못 건넌다 — 길을 막던 문짝을 틈에 밀어 넣으면 다리가 된다.',
+        intro: '가운데 얼음은 얇다. 어머니를 업은 몸으로는 견디지 못한다.',
+        hint: ['문짝은 물이나 얇은 얼음에 빠지면 다리가 된다.'],
+      },
+    },
   },
 ];
 
-// 규칙 카드: 처음 등장할 때 한 번 보여 주는 한 줄 설명
+// 규칙 카드: 처음 등장할 때 한 번 보여 주는 한 줄 설명(규칙만, 해법은 말하지 않는다)
 export const RULES = {
   move: { icon: 'move', title: '한 칸씩', text: '깜박이는 점을 눌러 한 칸씩 옮긴다. 맨 위 줄에 닿으면 건넌 것이다.' },
-  fixedLight: { icon: 'light', title: '불빛', text: '빛 웅덩이 안에 서 있으면 들킨다. 집과 바위 뒤에는 그늘이 진다.' },
-  rotLight: { icon: 'sweep', title: '도는 빛', text: '빛은 매 차례 한 칸씩 같은 순서로 돈다. 다음 빛은 흐린 빛으로, 도는 길은 바닥의 호와 화살표로 보인다.' },
-  hide: { icon: 'reed', title: '갈대', text: '갈대 칸 안에서는 빛이 닿아도 보이지 않는다.' },
-  thin: { icon: 'ice', title: '얇은 얼음', text: '희게 금 간 얼음은 무게 1까지만 견딘다. 무거우면 빠진다.' },
-  guard: { icon: 'guard', title: '경비', text: '경비는 정해진 길을 오가며 앞 두 칸을 본다. 발자국 화살표가 다음 자리다.' },
-  wall: { icon: 'wall', title: '소리 나는 담', text: '담을 넘으면 소리가 난다. 두 칸 안의 경비가 듣는다.' },
-  cairn: { icon: 'cairn', title: '돌탑', text: '사람처럼 보이는 돌탑이 있다. 세 칸 안에서 눌러 살피면 정체가 드러난다.' },
+  guard: { icon: 'guard', title: '경비와 소리', text: '경비는 앞 두 칸을 본다. 소리가 나면 두 칸 안의 경비가 그 자리로 걸어가 두 차례 살피고 제자리로 돌아온다.' },
+  stone: { icon: 'stone', title: '돌', text: '[돌 던지기]를 누르고 세 칸 안의 칸을 누르면 거기서 소리가 난다.' },
+  wall: { icon: 'wall', title: '낮은 담', text: '담을 넘으면 소리가 난다. 두 칸 안의 경비가 그리로 온다.' },
+  door: { icon: 'door', title: '문짝', text: '문짝은 밀 수 있다. 빛과 경비의 눈을 가린다. 물이나 얇은 얼음에 밀어 넣으면 다리가 된다.' },
+  fixedLight: { icon: 'light', title: '탑의 빛', text: '빛 안에 서 있으면 들킨다. 바위와 문짝 뒤에는 그림자가 진다.' },
+  rotLight: { icon: 'sweep', title: '도는 빛', text: '빛은 매 차례 같은 순서로 돈다. 바닥의 호와 화살표가 다음 방향이다.' },
+  hide: { icon: 'reed', title: '갈대', text: '갈대 칸 안에서는 빛이 닿아도, 경비가 봐도 보이지 않는다. 경비가 그 칸에 오면 들킨다.' },
+  thin: { icon: 'ice', title: '얇은 얼음', text: '희게 금 간 얼음은 무게 1까지만 견딘다. 아이만 건넌다.' },
+  cairn: { icon: 'cairn', title: '돌탑', text: '사람처럼 보이는 돌탑이 있다. 세 칸 안에서 눌러 살피면 정체가 드러난다(한 차례).' },
   rain: { icon: 'rain', title: '비', text: '비 오는 밤에는 빛이 한 칸 짧고, 경비는 한 칸만 본다.' },
-  squeeze: { icon: 'gap', title: '담 밑 틈', text: '몸이 작아 담 밑 틈(g)으로 빠져나갈 수 있다.' },
-  hand: { icon: 'hand', title: '손', text: '손을 잡으면 딸이 한 칸 뒤에서 따라온다. 손을 놓고 [바꾸기]로 따로 움직일 수 있다.' },
-  slow: { icon: 'crutch', title: '목발', text: '한 칸 옮기는 동안 세상은 두 번 움직인다. 기다리기는 한 번.' },
+  squeeze: { icon: 'gap', title: '담 밑 틈', text: '몸이 작아 담 밑 틈으로 빠져나갈 수 있다.' },
+  hand: { icon: 'hand', title: '손', text: '손을 잡으면 딸이 한 칸 뒤에서 따라온다. 손을 놓고 [바꾸기]로 따로 움직인다. 딸은 문짝을 밀지 못하고 돌을 던지지 못한다.' },
+  slow: { icon: 'crutch', title: '목발', text: '한 칸 옮기는 동안 세상은 두 번 움직인다. 기다리기·돌 던지기는 한 번.' },
   carried: { icon: 'carry', title: '업은 사람', text: '어머니를 업고 있어 담을 넘지 못하고, 얇은 얼음도 건너지 못한다.' },
 };
+
+export function variantOf(id, char) {
+  const d = BOARDS.find(b => b.id === id);
+  return d ? { ...d, ...(d.variants?.[char] || {}) } : null;
+}
