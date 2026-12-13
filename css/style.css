@@ -100,7 +100,8 @@ button { font: inherit; color: inherit; }
   max-width: 720px;
 }
 .intro-body .who { font-family: var(--serif); font-size: clamp(36px, 6vw, 56px); margin: 0; line-height: 1.2; font-weight: 600; }
-.intro-body .meta { color: var(--muted); font-size: 14px; margin: 8px 0 26px; letter-spacing: .04em; }
+.intro-body .meta { color: var(--accent); font-size: 13px; margin: 0 0 6px; letter-spacing: .08em; }
+.intro-body .who + .line { margin-top: 18px; }
 .intro-body p.line { font-family: var(--serif); font-size: clamp(17px, 2.2vw, 20px); margin: 0 0 6px; }
 .intro-body .notes { margin: 26px 0 8px; padding-left: 14px; border-left: 1px solid var(--c3); }
 .intro-body .notes p { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
@@ -271,6 +272,42 @@ button { font: inherit; color: inherit; }
 @keyframes pin { from { opacity: 0; transform: translateY(-14px) rotate(var(--r, 0deg)); } }
 .wall-foot { position: relative; padding: 6px clamp(22px, 6vw, 72px) calc(18px + var(--safe-b)); display: flex; gap: 22px; flex-wrap: wrap; }
 
+/* ---------- 인물 고르기 ---------- */
+.pick { background: var(--ink); overflow-y: auto; }
+.pick-head { padding: 26px clamp(20px, 5vw, 64px) 0; padding-right: 64px; }
+.pick-head h2 { font-family: var(--serif); font-weight: 600; font-size: clamp(28px, 4vw, 40px); margin: 0; }
+.pick-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.pick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 20px clamp(20px, 5vw, 64px); }
+@media (max-width: 1100px) { .pick-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .pick-grid { grid-template-columns: 1fr; gap: 10px; padding-top: 14px; } }
+.pcard {
+  appearance: none; border: 1px solid rgba(115,124,135,.3); background: rgba(21,27,37,.8); color: var(--text);
+  border-radius: 12px; overflow: hidden; padding: 0; text-align: left; cursor: pointer; display: flex; flex-direction: column;
+  opacity: 0; animation: rise .6s var(--ease-out) forwards; transition: border-color .2s ease, transform .25s var(--ease-out);
+}
+.pcard:hover, .pcard:focus-visible { border-color: rgba(242,230,200,.6); transform: translateY(-2px); }
+.pcard .pimg { display: block; aspect-ratio: 16 / 9; background-size: cover; background-position: center; }
+.pcard .pbody { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; }
+.pcard .pk { font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.pcard .pk em { font-style: normal; font-family: var(--sans); font-size: 11px; font-weight: 500; color: var(--accent); margin-left: 6px; letter-spacing: .04em; }
+.pcard .pw { font-family: var(--serif); font-size: 14px; line-height: 1.6; color: var(--snow); }
+.pcard .pm { font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.pcard .pm b { color: var(--light); font-weight: 500; margin-right: 4px; }
+.pcard.tried .pk::after { content: ' · 걸었던 길'; font-family: var(--sans); font-size: 11px; color: var(--faint); font-weight: 400; }
+@media (max-width: 560px) {
+  .pcard { flex-direction: row; }
+  .pcard .pimg { aspect-ratio: auto; width: 34%; flex: 0 0 34%; }
+  .pcard .pw { font-size: 13px; }
+  .pcard .pm { display: none; }
+}
+.pick-foot { padding: 0 clamp(20px, 5vw, 64px) calc(20px + var(--safe-b)); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.intro-body .keep { font-family: var(--serif); font-size: 15px; color: var(--snow); margin: 16px 0 4px; }
+.intro-body .keep span { font-family: var(--sans); font-size: 12px; color: var(--accent); letter-spacing: .08em; margin-right: 8px; }
+.intro-body .mech { font-size: 13px; color: var(--muted); margin: 0; }
+.event .place .own { color: var(--accent); }
+.map-svg .trace { font-family: var(--sans); font-size: 11px; fill: var(--faint); }
+.map-svg .node.was text:not(.trace) { fill: var(--c4); }
+
 /* ---------- 퍼즐: 규칙 칩·카드·힌트 ---------- */
 .pz-top .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; pointer-events: auto; }
 .chip {
@@ -321,3 +358,11 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+@media (max-width: 700px) {
+  .event .choices .btn { flex-wrap: wrap; text-align: left; row-gap: 0; }
+  .event .choices .sub { flex-basis: 100%; margin-left: 30px; }
+}
+
+.intro .art { background-position: 72% center; }
+.intro .art::after { background: linear-gradient(90deg, rgba(15,20,28,.78) 0%, rgba(15,20,28,.35) 45%, rgba(15,20,28,0) 70%), linear-gradient(180deg, rgba(15,20,28,0) 50%, var(--ink) 100%); }

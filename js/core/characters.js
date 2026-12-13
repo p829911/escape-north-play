@@ -13,7 +13,7 @@ export const CHARACTERS = [
     fig: { p: 'boy', c: null },
     art: 'char_boy',
     scenes: ['boy_scene1', 'boy_scene2'],
-    start: { money: 2, warmth: 5, stamina: 4 },
+    start: { money: 2, warmth: 6, stamina: 4 },
     why: '겨울을 하나 더 날 자신이 없다. 어머니가 먼저 강을 건넜다는 말을 들었다.',
     keep: '어머니를 다시 만나는 것.',
     intro: [
@@ -69,7 +69,7 @@ export const CHARACTERS = [
     fig: { p: 'crutch', c: null },
     art: 'char_crutch',
     scenes: ['crutch_scene1', 'crutch_scene2'],
-    start: { money: 3, warmth: 5, stamina: 4 },
+    start: { money: 3, warmth: 6, stamina: 4 },
     why: '다리를 잃은 뒤로 쓸모없는 사람이라는 말을 들었다. 형이 같이 가자고 했다.',
     keep: '형이 나 때문에 잡히지 않는 것.',
     intro: [

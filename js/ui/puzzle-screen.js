@@ -38,7 +38,7 @@ export function clearSeenRules() { try { localStorage.removeItem(SEEN_KEY); } ca
 
 const CHAR_RULE = { boy: 'squeeze', mother: 'hand', crutch: 'slow', elder: 'carried' };
 
-export function mountPuzzle(root, { boardId, rain, weights, mech = {}, char = 'boy', chars, names, clues = {}, story = false, attempts = 0, onEnd, onLearn, onHint, hooks }) {
+export function mountPuzzle(root, { boardId, rain, weights, mech = {}, char = 'boy', chars, names, clues = {}, girlFirst = false, story = false, attempts = 0, onEnd, onLearn, onHint, hooks }) {
   const def = BOARDS.find(b => b.id === boardId);
   const b = prepareBoard(def, { rain, weights, mech, char });
   b.def = def;
@@ -107,6 +107,7 @@ export function mountPuzzle(root, { boardId, rain, weights, mech = {}, char = 'b
   const baseLines = [...(def.hint || [])].slice(0, 1);
   const clueKey = { rotLight: 'light', thin: 'ice', cairn: 'cairn' }[def.rule];
   if (clueKey && clues[clueKey]) baseLines.unshift(`${clues[clueKey].name}의 말 — ${clues[clueKey].text}`);
+  if (girlFirst && def.rule === 'thin') baseLines.unshift(`${names.c}를 먼저 보내기로 했다. [손 놓기] 뒤 [바꾸기]로 딸을 움직인다.`);
   const setLine = (t, tone = '') => { hintEl.textContent = t; hintEl.dataset.tone = tone; };
   setLine(baseLines[0] || '');
 
