@@ -15,7 +15,6 @@ const img = a => `assets/${a}.jpg`;
 const G = { run: null, screen: 'title', modal: null, sel: null, step: null, cs: null, page: 0, tab: 'records', planDraft: null, toast: null, presetSel: 0 };
 window.__g = { G, newRun, alive, endMonth };
 
-const STAT_SHORT = { str: '체', eye: '눈', hand: '손', calm: '침', talk: '말' };
 const CMD_NAME = { observe: '강가 관찰', rumor: '소문 듣기', work: '일', smuggle: '밀수 짐', prepare: '준비', contact: '접촉', rest: '숨기·쉬기', move: '이동', cross: '건너기' };
 
 function go(fn, scene) {
@@ -49,12 +48,13 @@ function titleScreen() {
 function chooseScreen() {
   return `<section class="screen choose">
     <div class="art dim" style="background-image:url(${img('village')})"></div><div class="grain"></div>
-    <header class="choose-head"><h2 class="serif">누구와 떠나는가</h2><p>무리마다 사람과 능력이 다르다. 리더는 명령만 내린다.</p></header>
+    <header class="choose-head"><h2 class="serif">누구와 떠나는가</h2><p>무리마다 사람과 능력이 다르다. 리더는 명령만 내린다. 능력치는 1~5, 높을수록 좋다.</p>
+      <dl class="stat-legend">${STATS.map(s => `<div><dt>${s.name}</dt><dd>${s.hint}</dd></div>`).join('')}</dl></header>
     <div class="presets">
       ${PRESETS.map((p, i) => `<button class="preset ${G.presetSel === i ? 'sel' : ''}" data-act="preset" data-i="${i}">
         <div class="faces">${p.members.map(m => `<img src="${img(m.art)}" alt="" width="64" height="64">`).join('')}</div>
         <h3 class="serif">${p.name}</h3><p class="pline">${p.line}</p><p class="why serif">${p.why}</p>
-        <table class="mini-stats"><thead><tr><th></th>${STATS.map(s => `<th title="${s.name}">${STAT_SHORT[s.id]}</th>`).join('')}</tr></thead>
+        <table class="mini-stats"><thead><tr><th></th>${STATS.map(s => `<th title="${s.name}: ${s.hint}">${s.name}</th>`).join('')}</tr></thead>
         <tbody>${p.members.map(m => `<tr><td>${m.name}</td>${STATS.map(s => `<td>${m.stats[s.id]}</td>`).join('')}</tr>`).join('')}</tbody></table>
         <p class="traits">${[...new Set(p.members.flatMap(m => m.traits))].map(t => `<span class="chip">${TRAITS[t].name}</span>`).join('')}</p>
         <p class="pres">돈 ${p.money} · 식량 ${p.food}</p>
@@ -105,6 +105,7 @@ function mainScreen() {
       <div class="side">
         <div class="roster">${alive(run).map(m => memberCard(m)).join('')}
           ${run.members.filter(m => m.status !== 'ok').map(m => `<div class="member gone"><img src="${img(m.art)}" alt="" width="44" height="44"><div><b>${m.name}</b><span>${esc(m.lostWhy || '')}</span></div></div>`).join('')}
+          <dl class="stat-legend side-legend">${STATS.map(s => `<div><dt>${s.name}</dt><dd>${s.hint}</dd></div>`).join('')}</dl>
         </div>
         <div class="actions">
           ${plan ? `<div class="planline">건너기 계획: ${nightLabel(run.turn, nights[plan.night])} · ${plan.method === 'broker' ? '브로커가 정한 곳' : POSTS[plan.post].place} · ${METHODS[plan.method].name} · ${plan.who.map(id => memberById(run, id).name).join(', ')} <button class="link" data-act="plan">고치기</button></div>` : ''}

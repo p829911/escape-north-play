@@ -419,3 +419,11 @@ img { display: block; }
   .tools { margin-right: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.mini-stats th { font-size: 11px; white-space: nowrap; }
+.stat-legend { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 12px 0 0; font-size: 13px; line-height: 1.4; text-align: left; }
+.stat-legend div { display: flex; gap: 4px; }
+.stat-legend dt { color: var(--text); font-weight: 500; white-space: nowrap; }
+.stat-legend dd { margin: 0; color: var(--muted); }
+.stats i { font-style: normal; font-size: 10px; color: var(--faint); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.side-legend { flex-direction: column; gap: 3px; margin: 10px 4px 4px; font-size: 12px; }

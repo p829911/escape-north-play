@@ -73,11 +73,11 @@ export const FEATURE_IDS = Object.keys(FEATURES);
 
 // ---------- 능력치 ----------
 export const STATS = [
-  { id: 'str', name: '체력', hint: '추위·얼음·짐' },
-  { id: 'eye', name: '눈썰미', hint: '관찰 정확도·볼 수 있는 초소 수' },
-  { id: 'hand', name: '손재주', hint: '일 임금·준비 비용' },
-  { id: 'calm', name: '침착', hint: '검문·거짓말·건너기 판정' },
-  { id: 'talk', name: '말주변', hint: '접촉 단서 수·흥정' },
+  { id: 'str', name: '체력', hint: '추위를 버티고, 얼음·물을 건너는 힘' },
+  { id: 'eye', name: '눈썰미', hint: '강가를 볼 때 얼마나 정확히, 많이 보는지' },
+  { id: 'hand', name: '손재주', hint: '일해서 버는 돈, 물자를 싸게 마련' },
+  { id: 'calm', name: '침착', hint: '검문·거짓말에서 들키지 않음, 건널 때 실수 적음' },
+  { id: 'talk', name: '말주변', hint: '사람을 만나면 얻는 단서, 흥정' },
 ];
 export const TRAITS = {
   light: { name: '가볍다', desc: '얇은 얼음에서 위험이 줄고, "가장 가벼운 사람 먼저"를 할 수 있다.' },
