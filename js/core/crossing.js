@@ -182,6 +182,11 @@ export function stepCrossing(run, cs, choice = null) {
     const party = ms(run, cs);
     const cold = month(run).cold || ['slush', 'cold', 'floe'].includes(month(run).ice);
     for (const m of party) { chg(run, 'hp', -(cold ? 1 : 0) - (cs.wet.includes(m.id) ? 1 : 0), m); m.loc = 'far'; cs.crossed.push(m.id); }
+    if (party.length && run.cb.money && !run.cb.money.payText) {
+      const at_ = run.flags.moneyAt;
+      if (at_ === 'pack' && cs.wet.length) { line(run, { text: '짐 속 지폐가 강물에 젖어 몇 장은 찢어졌다.', d: [chg(run, 'money', -Math.min(2, run.money))], why: '돈을 짐 속에 넣었다' }); payoff(run, 'money', '강을 건너며 짐 속 지폐가 젖어 찢어졌다'); }
+      else payoff(run, 'money', at_ === 'seam' ? '건너편 둑에서 솔기를 더듬었다 — 지폐는 그대로였다' : at_ === 'shoe' ? '건너편에서 밑창을 뜯었다 — 젖었지만 그대로였다' : '건너편에서 짐을 풀었다 — 지폐는 그대로였다');
+    }
     beat(cs, { id: 'far', art: 'beat_far', title: '건너편', text: party.length ? [`${party.map(m => m.name).join(', ')}. 둑 위로 기어 올라갔다.`, '뒤돌아보았다. 건너온 강이 안개 속에서 보이지 않았다.'] : ['아무도 건너편에 닿지 못했다.'], basis: cold ? '젖은 옷과 추위 — 기력 −1 (빠진 사람 −1 더)' : '', ok: party.length > 0 });
     if (party.length) line(run, { text: `${party.map(m => m.name).join(', ')} — 강을 건넜다.`, d: [], why: `${nightLabel(run.turn, night)} · ${post.place} · ${METHODS[plan.method].name}`, tag: 'cross' });
     finish(run, cs); return cs;
@@ -194,6 +199,7 @@ function josaOf(w) { const c = w.charCodeAt(w.length - 1); return (c - 0xac00) %
 
 function finishAbort(run, cs, why, watch) {
   cs.back.push(...cs.party); cs.party = [];
+  beat(cs, { id: 'back', art: cs.beats.length > 1 ? 'beat_bank' : 'village', title: '물러섬', text: [`${why}.`, '모두 물안으로 돌아왔다. 강은 다음 달에도 그 자리에 있다.'], basis: `감시의 눈(물안) +${watch}`, ok: false });
   line(run, { text: `건너기를 접었다: ${why}.`, d: [chg(run, 'watch.river', watch)], why: '강가에서 사람들이 움직였다', tag: 'cross' });
   finish(run, cs);
 }

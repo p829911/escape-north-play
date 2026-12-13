@@ -111,14 +111,17 @@ export function endMonth(run) {
   run.stats.commands += acts.length;
   // 1) 명령
   for (const a of acts) if (a.cmd !== 'cross') resolve(run, a.m, a.cmd, a.arg);
-  // 2) 건너기는 UI에서 별도 진행(run.cur.crossing) — 여기서는 표시만
-  // 3) 유지비: 식량·추위
-  upkeep(run);
-  // 4) 지역 감시
-  drift(run);
-  tl.results = run.cur.lines.map(l => l.text);
   run.timeline.push(tl);
-  for (const m of alive(run)) { if (m.cmd !== 'cross') { m.cmd = null; m.arg = null; } }
+  return run.cur;
+}
+// 2) 건너기는 그 달 안의 한 밤 — endMonth 다음, closeMonth 전에 진행한다(crossing.js)
+// 3) 월말 정리: 유지비(식량·추위) → 지역 감시
+export function closeMonth(run) {
+  upkeep(run);
+  drift(run);
+  const tl = run.timeline[run.timeline.length - 1];
+  if (tl) tl.results = run.cur.lines.map(l => l.text);
+  for (const m of alive(run)) { m.cmd = null; m.arg = null; }
   return run.cur;
 }
 
@@ -155,7 +158,7 @@ function resolve(run, m, cmd, arg) {
     run.arrivals = (run.arrivals || 0) + 1;
     line(run, { who: m, text: `${J(m.name, '가', '이')} 물안에 닿았다.`, why: run.pass ? '통행증이 있어 검문소를 그냥 지났다' : '' });
     if (run.pass) payoff(run, 'chief', '정 반장의 통행증으로 검문소를 그냥 지났다');
-    const left = at(run, 'home');
+    const left = at(run, 'home').filter(x => x.cmd !== 'move');
     if (left.length && !run.flags.firstLeft) { run.flags.firstLeft = m.name; setup(run, 'first', `${J(m.name, '가', '이')} 먼저 물안으로 갔다`); }
   }
 }
@@ -290,7 +293,7 @@ function upkeep(run) {
   const need = Math.ceil(ms.length / 2);
   const had = run.food;
   const d = [chg(run, 'food', -Math.min(need, had))];
-  line(run, { text: `무리가 한 달을 먹었다.`, d, why: `${ms.length}명 → 식량 ${need}` });
+  line(run, { text: `무리가 한 달을 먹었다.`, d, why: `${ms.length}명 → 식량 ${need}${had < need ? ` (남은 것 ${had}뿐)` : ''}` });
   if (had < need) {
     const dd = ms.map(m => chg(run, 'hp', -1, m));
     line(run, { text: '식량이 떨어졌다. 모두 허기진 채 잠들었다.', d: dd, why: `식량 ${had} < 필요 ${need}` });
@@ -323,6 +326,11 @@ function drift(run) {
   }
   const strangers = at(run, 'river').filter(m => !m.traits.includes('child')).length;
   if (strangers >= 3) line(run, { text: '물안 사람들이 낯선 얼굴들을 입에 올리기 시작했다.', d: [chg(run, 'watch.river', 1)], why: `물안에 어른 ${strangers}명 — 셋 이상이면 소문이 난다` });
+  // 우리를 아는 밀고자가 물안에 있으면 매달 감시가 오른다(누구인지는 말하지 않는다 — 언제부터 올랐는지가 단서)
+  if (at(run, 'river').length) {
+    const talkers = run.informants.filter(p => PEOPLE[p].region === 'river' && (run.people[p].met > 0 || run.people[p].told));
+    if (talkers.length) line(run, { text: '장터에서 누군가 우리 이야기를 군 사무소 쪽에 흘렸다는 말이 돈다.', d: [chg(run, 'watch.river', talkers.length)], why: '우리를 만난 사람 중 누군가 — 언제부터 시작됐는지 수첩과 맞춰 보라', tag: 'betray' });
+  }
   if (run.flags.hidden && at(run, 'river').length) line(run, { text: '옥이네 헛간에서 지냈다.', d: [chg(run, 'watch.river', -1)], why: '옥이의 헛간' });
   if (run.flags.hensBetray && !run.flags.hensBetrayDone) {
     run.flags.hensBetrayDone = true;

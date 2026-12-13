@@ -1,6 +1,6 @@
 // UI: 화면 그리기와 입력. 규칙·수치는 core/*에 있다.
 import { PRESETS, REGIONS, POSTS, FEATURES, MONTHS, STATS, TRAITS, ITEMS, PEOPLE, HAZARD, ICE_WORD, LAST_TURN } from './core/data.js';
-import { newRun, endMonth, rollEvent, applyEventChoice, nextMonth, alive, at, memberById, month, monthName, commandsFor, setCommand, serviceAvail, prepCost, hypMarks, checkEnd, J } from './core/game.js';
+import { newRun, endMonth, closeMonth, rollEvent, applyEventChoice, nextMonth, alive, at, memberById, month, monthName, commandsFor, setCommand, serviceAvail, prepCost, hypMarks, checkEnd, J } from './core/game.js';
 import { nightLabel, STATE_WORD, recordFits } from './core/rules.js';
 import { EVENTS } from './core/events.js';
 import { startCrossing, stepCrossing, methodAvail, canCross, reveal, METHODS } from './core/crossing.js';
@@ -100,6 +100,7 @@ function mainScreen() {
           <div class="nights">${nights.map((n, i) => `<div class="night"><span class="day">${n.day}일</span>${featChips(n)}</div>`).join('')}</div>
           <p class="hint">${riverMs.length ? '밤 네 개 중 하나를 골라 강가에서 지켜볼 수 있다. 건너는 날도 이 중에서 고른다.' : '물안(강가 마을)에 가야 초소를 지켜볼 수 있다.'}</p>
         </div>
+        ${recapHtml(run)}
       </div>
       <div class="side">
         <div class="roster">${alive(run).map(m => memberCard(m)).join('')}
@@ -116,6 +117,12 @@ function mainScreen() {
   </section>`;
 }
 
+function recapHtml(run) {
+  const last = run.reports[run.reports.length - 1];
+  if (!last) return `<div class="recap"><b class="serif">이렇게 한다</b><ol><li>오른쪽 구성원을 눌러 이번 달 명령을 하나씩 준다.</li><li>[달을 넘긴다] — 월말 보고에 무엇이 왜 바뀌었는지 적힌다.</li><li>물안에서 초소를 지켜보고, 수첩에서 규칙과 사람을 추리해, 건널 날과 곳을 정한다.</li></ol></div>`;
+  const ls = last.lines.filter(l => l.d.length || l.tag);
+  return `<div class="recap"><b class="serif">지난달 — ${MONTHS[Math.min(last.turn, LAST_TURN)].num}월에 바뀐 것</b><ul>${ls.slice(0, 7).map(l => `<li>${esc(l.text)} ${deltaChips(l.d)}</li>`).join('')}</ul></div>`;
+}
 function memberCard(m) {
   const run = G.run;
   const cmd = m.cmd ? CMD_NAME[m.cmd] + argLabel(m) : '명령 없음';
@@ -270,12 +277,12 @@ function crossScreen() {
   const art = b?.art || 'beat_bank';
   return `<section class="screen cross">
     <div class="art beat" style="background-image:url(${img(art)})"></div><div class="grain"></div>
-    <div class="beats-rail">${(() => { const cur = b ? { depart: 0, bank: 1, ice: 2, ice2: 2, far: 3 }[b.id] : 0; return ['출발', '강둑', '얼음·물', '건너편'].map((n, i) => `<span class="${i <= cur ? 'done' : ''} ${i === cur ? 'now' : ''}">${n}</span>`).join(''); })()}</div>
+    <div class="beats-rail">${(() => { const cur = b ? { depart: 0, bank: 1, ice: 2, ice2: 2, far: 3, back: cs.beats.length > 2 ? 2 : 1 }[b.id] : 0; return ['출발', '강둑', '얼음·물', '건너편'].map((n, i) => `<span class="${i <= cur ? 'done' : ''} ${i === cur ? 'now' : ''}">${n}</span>`).join(''); })()}</div>
     <div class="beat-card">
       <h3 class="serif">${b ? b.title : ''}</h3>
       ${b ? b.text.map(s => `<p class="serif">${esc(s)}</p>`).join('') : ''}
       ${b?.basis ? `<p class="basis"><b>판정 근거</b> ${esc(b.basis)}</p>` : ''}
-      <div class="beat-actions">${cs.pending ? cs.pending.options.map(o => `<button class="btn" data-act="cschoice" data-v="${o.id}">${esc(o.label)}<small>${esc(o.sub || '')}</small></button>`).join('') : `<button class="btn" data-act="${cs.done ? 'csdone' : 'csnext'}">${cs.done ? '건넌 뒤' : '계속'}</button>`}</div>
+      <div class="beat-actions">${cs.pending ? cs.pending.options.map(o => `<button class="btn" data-act="cschoice" data-v="${o.id}">${esc(o.label)}<small>${esc(o.sub || '')}</small></button>`).join('') : `<button class="btn" data-act="${cs.done ? 'csdone' : 'csnext'}">${cs.done ? (cs.crossed.length ? '건넌 뒤' : '돌아간다') : '계속'}</button>`}</div>
     </div>
   </section>`;
 }
@@ -312,7 +319,7 @@ function reviewScreen() {
   const mem = loadMemory().filter(e => e.seed !== run.seed);
   const R = reveal(run);
   const missed = [];
-  for (const p of R.people) if (!p.met && PEOPLE[p.id].region === 'river') missed.push(`${J(p.name, '를', '을')} 한 번도 만나지 않았다${p.informant ? ' — 그가 밀고자였다' : ''}.`);
+  for (const p of R.people) if (!p.met && (p.informant || PEOPLE[p.id].region === 'river')) missed.push(`${J(p.name, '를', '을')} 한 번도 만나지 않았다${p.informant ? ' — 그가 밀고자였다' : ''}.`);
   if (run.records.length < 3) missed.push(`관찰 기록이 ${run.records.length}건뿐이었다. 같은 밤 특징을 비교하려면 서너 건이 필요하다.`);
   for (const r of R.rules) if (!r.mine) missed.push(`${{ gap: '빈틈', cairn: '돌탑', surge: '증원' }[r.kind]} 규칙은 가설로 세우지 않았다: ${r.truth}`);
   const cross = run.crossings.find(c => c.crossed.length) || run.crossings[0];
@@ -345,7 +352,9 @@ function endLine(run) {
   if (end === 'arrived') {
     const letter = run.flags.letter ? ' 문틈에 두고 온 편지는 지금쯤 누군가 읽었을 것이다.' : '';
     const bus = run.flags.busSeen === 'bus' ? ' 첫차는 다섯 시 사십 분이다. 다음 고비는 버스 검문이다.' : ' 다음 고비는 도시로 가는 버스, 그리고 검문이다.';
-    return `강은 생각보다 짧았다.${letter}${bus}`;
+    const behind = run.members.filter(m => (m.status === 'ok' && m.loc !== 'far') || m.status === 'stayed').map(m => m.name);
+    const bh = behind.length ? ` ${behind.join(', ')}${J(behind[behind.length - 1], '는', '은').slice(-1)} 아직 강 저편에 있다.` : '';
+    return `강은 생각보다 짧았다.${bh}${letter}${bus}`;
   }
   if (end === 'summer') return '여름이 끝나도록 강은 그대로였다.';
   return '그들의 이야기는 여기서 끊긴다.';
@@ -435,6 +444,7 @@ app.addEventListener('click', e => {
     case 'csdone': {
       const cs = G.cs;
       G.cs = null;
+      closeMonth(run);
       rollEvent(run);
       if (cs.crossed.length && !run.revealed) { run.revealed = true; go(() => { G.screen = 'reveal'; }, 'final'); }
       else go(() => { G.screen = 'main'; G.modal = 'report'; G.page = 0; }, 'map');
@@ -464,12 +474,14 @@ function endTurn() {
     go(() => { G.screen = 'cross'; G.modal = null; }, 'final');
     return;
   }
+  closeMonth(run);
   rollEvent(run);
   G.modal = 'report'; G.page = 0; G.eventResult = null;
   render();
 }
 function finishMonth() {
   const run = G.run;
+  run.reports.push(run.cur);
   nextMonth(run);
   G.modal = null; G.page = 0; G.eventResult = null;
   if (run.end) {

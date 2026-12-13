@@ -12,7 +12,7 @@ const song = run => alive(run).find(m => m.traits.includes('song'));
 export const EVENTS = {
   // ---------------- 공통: 고향 ----------------
   money: {
-    when: run => run.turn === 0, w: 5, art: 'village', title: '돈', place: '솔골 · 집', testimony: [3, 11, 16],
+    when: run => run.turn <= 1 && anyAt(run, 'home') && !run.flags.moneyAt, w: 5, art: 'village', title: '돈', place: '솔골 · 집', testimony: [3, 11, 16],
     text: run => [`모아 둔 지폐 ${run.money}장. ${J(alive(run)[0].name, '가', '이')} 등잔 아래서 세어 본다.`, '찾는 사람은 늘 같은 곳부터 뒤진다.'],
     choices: () => [
       { label: '신발 밑창에', sub: '수색 때 반은 지킨다', effect: r => { r.flags.moneyAt = 'shoe'; setup(r, 'money', '돈을 신발 밑창에 숨겼다'); line(r, { text: '밑창을 뜯고 다시 붙였다. 걸을 때마다 종이가 느껴진다.', why: '표식: 돈은 신발 밑창' }); } },
@@ -54,6 +54,15 @@ export const EVENTS = {
   },
 
   // ---------------- 공통: 물안 ----------------
+  lodging: {
+    when: run => anyAt(run, 'river') && !run.flags.lodging, w: 40, art: 'river_night', title: '물안의 첫 밤', place: '물안 · 장터 뒤', testimony: [5, 1],
+    text: run => ['강가 마을은 장터 냄새와 강바람이 섞여 있다. 잘 곳을 정해야 한다.', '여관은 장부를 쓰고, 옥이네 헛간은 옥이가 알고, 갈대밭 움막은 아무도 모른다 — 대신 춥다.'],
+    choices: run => [
+      { label: '장터 여관방', sub: '돈 −2 · 기력 +1 · 감시 +1', effect: r => { r.flags.lodging = 'inn'; line(r, { text: '여관 주인이 장부에 "친척 셋"이라고 적었다.', d: [chg(r, 'money', -Math.min(2, r.money)), ...at(r, 'river').map(m => chg(r, 'hp', 1, m)), chg(r, 'watch.river', 1)], why: '따뜻하지만 이름이 장부에 남는다' }); } },
+      { label: '옥이네 헛간을 빌린다', sub: '돈 −1 · 감시 −1 · 옥이가 우리를 안다', effect: r => { r.flags.lodging = 'oki'; r.people.oki.told = true; r.people.oki.met = Math.max(1, r.people.oki.met); if (r.people.oki.informant) r.flags.hidden = true; line(r, { text: '옥이가 짚더미를 치워 자리를 만들었다. "언니도 이렇게 건넜어요."', d: [chg(r, 'money', -Math.min(1, r.money)), chg(r, 'watch.river', -1)], why: '장터에서 얼굴이 사라졌다 — 대신 옥이는 우리가 누군지 안다' }); } },
+      { label: '갈대밭 움막', sub: '돈 0 · 감시 −1 · 추우면 기력 −1', effect: r => { r.flags.lodging = 'reed'; const cold = month(r).cold || month(r).num === 11; line(r, { text: '갈대를 엮어 바람만 막았다. 강이 바로 앞이다.', d: [chg(r, 'watch.river', -1), ...(cold ? at(r, 'river').map(m => chg(r, 'hp', -1, m)) : [])], why: cold ? '아무도 모르는 곳 · 대신 얼어붙는 밤' : '아무도 모르는 곳' }); } },
+    ],
+  },
   egg: {
     when: run => anyAt(run, 'river') && !run.flags.egg, w: 5, art: 'stranger_door', title: '달걀', place: '물안 · 장터 끝', testimony: [3, 7],
     text: run => ['장터 끝에서 옥이가 바구니를 내민다. 삶은 달걀이 열 개 남짓.', alive(run).some(m => m.traits.includes('child')) ? '아이가 달걀에서 눈을 떼지 못한다.' : '"먼 데서 왔지요. 하나 들어요."'],
@@ -148,6 +157,23 @@ export const EVENTS = {
     ],
   },
 
+  factory: {
+    when: run => anyAt(run, 'far') && run.flags.okiSister && !run.flags.factory, w: 5, art: 'city_edge', title: '벽돌 공장', place: '건너 변두리 · 공장 마당', testimony: [1, 5],
+    text: () => ['벽돌 공장 주인이 품삯을 세다가 묻는다. "고향이 어디요?"', '말투가 다르면 그것으로 끝이다.'],
+    choices: run => [
+      { label: '고개만 끄덕이고 웃는다', sub: '침착 판정', effect: r => { r.flags.factory = true; const m = [...at(r, 'far')].sort((a, b) => (b.stats.calm + (b.traits.includes('accent') ? 2 : 0)) - (a.stats.calm + (a.traits.includes('accent') ? 2 : 0)))[0]; const ok = m.traits.includes('accent') || m.stats.calm >= 4 || r.rng() < 0.5; line(r, { who: m, text: ok ? '주인은 더 묻지 않고 품삯을 쥐여 주었다.' : '주인이 한참 보다가 품삯을 반만 주었다. "내일은 오지 마시오."', d: ok ? [chg(r, 'money', 2)] : [chg(r, 'money', 1), chg(r, 'watch.far', 2)], why: m.traits.includes('accent') ? '방언이 안 나온다' : `침착 ${m.stats.calm}${ok ? '' : ' — 말투가 드러났다'}` }); } },
+      { label: '"바깥 사람이오"라고 솔직히 말한다', effect: r => { r.flags.factory = true; line(r, { text: '주인이 담배를 끄며 말했다. "여기 그런 사람 많소. 말만 하지 마시오."', d: [chg(r, 'money', 1)], why: '이번엔 운이 좋았다' }); } },
+    ],
+  },
+  left_behind: {
+    when: run => run.crossedTurn != null && run.crossedTurn < run.turn + 1 && anyAt(run, 'river') && anyAt(run, 'far') && !run.flags.leftBehind, w: 25, art: 'river_night', title: '건너편의 불빛', place: '물안 · 강가',
+    text: run => [`${at(run, 'river').map(m => m.name).join(', ')}만 물안에 남았다.`, '강 건너 둑 위에서 누군가 손전등을 두 번 깜빡였다. 약속한 신호다.'],
+    choices: () => [
+      { label: '같은 신호로 답한다', sub: '사기 +1 · 감시 +1', effect: r => { r.flags.leftBehind = true; line(r, { text: '두 번 깜빡였다. 저쪽 불빛이 꺼졌다. 살아 있다는 뜻이다.', d: [...at(r, 'river').map(m => chg(r, 'mor', 1, m)), chg(r, 'watch.river', 1)], why: '불빛은 초소에서도 보인다' }); } },
+      { label: '답하지 않는다', effect: r => { r.flags.leftBehind = true; line(r, { text: '불빛은 한참 더 깜빡이다 멎었다.', d: at(r, 'river').map(m => chg(r, 'mor', -1, m)), why: '조심했다' }); } },
+    ],
+  },
+
   // ---------------- 정순네 ----------------
   js_lie: {
     when: run => run.preset === 'jeongsun' && run.turn <= 1 && has(run, 'bm'), w: 6, art: 'char_mother', title: '딸에게 하는 말', place: '솔골 · 집', testimony: [17, 4],
@@ -177,7 +203,7 @@ export const EVENTS = {
 
   // ---------------- 기철 형제 ----------------
   gc_bread: {
-    when: run => run.preset === 'gicheol' && run.turn === 0, w: 6, art: 'char_boy', title: '역 앞 계단', place: '솔골 · 역 앞', testimony: [8],
+    when: run => run.preset === 'gicheol' && run.turn <= 1 && has(run, 'dy') && M(run, 'dy').loc === 'home', w: 6, art: 'char_boy', title: '역 앞 계단', place: '솔골 · 역 앞', testimony: [8],
     text: () => ['동이가 자던 역 앞 계단에 아이 셋이 아직 자고 있다.', '동이 주머니에 언 빵이 한 덩이.'],
     choices: () => [
       { label: '빵을 쪼개 두고 간다', sub: '식량 −1', effect: r => { r.flags.bread = true; setup(r, 'bread', '동이가 역 앞 아이에게 빵을 쪼개 주었다'); line(r, { who: M(r, 'dy'), text: '제일 작은 아이 손에 쥐여 주었다. 아이는 깨지 않았다.', d: [chg(r, 'food', -1), chg(r, 'mor', 1, M(r, 'dy'))], why: '표식: 역 앞 아이' }); } },
@@ -193,7 +219,7 @@ export const EVENTS = {
     ],
   },
   gc_first: {
-    when: run => run.preset === 'gicheol' && has(run, 'ms') && has(run, 'gc') && anyAt(run, 'river') && run.turn >= 3 && !run.flags.gcFirst, w: 4, art: 'char_crutch', title: '먼저 가라', place: '물안 · 빌린 방', testimony: [2],
+    when: run => run.preset === 'gicheol' && has(run, 'ms') && has(run, 'gc') && M(run, 'ms').loc === 'river' && M(run, 'gc').loc === 'river' && run.turn >= 3 && !run.flags.gcFirst, w: 4, art: 'char_crutch', title: '먼저 가라', place: '물안 · 빌린 방', testimony: [2],
     text: () => ['명수가 말한다. "형, 나 때문에 다 같이 잡히면 안 돼."', '"형이 먼저 건너. 나는 다음 달에 갈게."'],
     choices: () => [
       { label: '"같이 간다."', sub: '신뢰 +1', effect: r => { r.flags.gcFirst = 'together'; line(r, { who: M(r, 'gc'), text: '기철이 웃었다. "그럴 줄 알았다."', d: [chg(r, 'trust', 1)], why: '' }); } },

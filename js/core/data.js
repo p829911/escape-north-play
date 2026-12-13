@@ -95,7 +95,7 @@ export const TRAITS = {
 export const PRESETS = [
   {
     id: 'jeongsun', name: '정순네', line: '엄마와 두 딸, 할머니.', why: '배급이 끊긴 지 석 달. 큰딸이 학교에서 이름을 불렸다.',
-    testimony: [3, 4, 17], money: 4, food: 5,
+    testimony: [3, 4, 17], money: 4, food: 7,
     members: [
       { id: 'js', name: '정순', role: '엄마 · 41', art: 'p_mother', stats: { str: 3, eye: 3, hand: 4, calm: 3, talk: 3 }, traits: [], leader: true },
       { id: 'eb', name: '은별', role: '큰딸 · 15', art: 'p_daughter_big', stats: { str: 3, eye: 4, hand: 2, calm: 2, talk: 2 }, traits: ['bright'] },
@@ -105,7 +105,7 @@ export const PRESETS = [
   },
   {
     id: 'gicheol', name: '기철 형제', line: '형과 목발 짚은 동생, 이웃 소년.', why: '"쓸모없는 놈"이라는 말을 들은 날, 형이 같이 가자고 했다.',
-    testimony: [2, 8, 9], money: 3, food: 4,
+    testimony: [2, 8, 9], money: 3, food: 6,
     members: [
       { id: 'gc', name: '기철', role: '형 · 28', art: 'p_brother_big', stats: { str: 5, eye: 2, hand: 3, calm: 3, talk: 2 }, traits: ['strong'], leader: true },
       { id: 'ms', name: '명수', role: '동생 · 22', art: 'p_crutch', stats: { str: 2, eye: 5, hand: 4, calm: 3, talk: 2 }, traits: ['crutch'] },
@@ -114,7 +114,7 @@ export const PRESETS = [
   },
   {
     id: 'seokgu', name: '석구네', line: '노모를 모신 아들 부부와 손자.', why: '노모를 혼자 두고 갈 수 없었다. 아이에게 겨울을 하나 더 넘기게 할 수도 없었다.',
-    testimony: [2, 13, 14], money: 5, food: 5,
+    testimony: [2, 13, 14], money: 5, food: 7,
     members: [
       { id: 'sg', name: '석구', role: '아들 · 44', art: 'p_son', stats: { str: 4, eye: 2, hand: 4, calm: 3, talk: 2 }, traits: ['strong'], leader: true },
       { id: 'mo', name: '미옥', role: '며느리 · 38', art: 'p_daughter_in_law', stats: { str: 3, eye: 3, hand: 3, calm: 4, talk: 4 }, traits: [] },
@@ -150,5 +150,5 @@ export const ITEMS = {
   cloth: { id: 'cloth', name: '흰 천', cost: 1, desc: '눈 오는 밤 강둑에서 덜 보인다' },
   pole: { id: 'pole', name: '장대', cost: 1, desc: '얼음 판정 위험 ×0.7, 목발의 불리함 상쇄', handFree: 3 },
   rope: { id: 'rope', name: '밧줄', cost: 1, desc: '빠진 사람을 끌어낸다' },
-  food: { id: 'food', name: '식량 3', cost: 2, desc: '석 달 치 한 사람 몫이 아니라 무리 몫 세 단위' },
+  food: { id: 'food', name: '식량 3', cost: 2, desc: '무리 식량 +3 (한 달에 인원÷2 먹는다)' },
 };
