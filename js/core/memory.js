@@ -1,5 +1,5 @@
 // 기억 벽 저장소. 브라우저는 localStorage, node(sim)는 메모리.
-const KEY = 'gyeonggye.memory.v1';
+const KEY = 'gyeonggye.memory.v5';
 let mem = null;
 const hasLS = (() => { try { return typeof localStorage !== 'undefined' && localStorage !== null; } catch { return false; } })();
 
