@@ -46,7 +46,7 @@ export function buildMap(charId, rng, opts = {}) {
   for (const b of BV.slice(1)) L.push({ sec: 'village', nodes: [pz(b)] });
   // 강
   const withPlan = opts.plans !== false;
-  if (withPlan) L.push({ sec: 'river', nodes: [{ kind: 'plan', plan: 'river', label: '건너기 계획', cost: 1 }] });
+  if (withPlan) L.push({ sec: 'river', nodes: [{ kind: 'plan', plan: 'river', label: '건너기 계획', cost: 0 }] });
   else L.push({ sec: 'river', nodes: [ev(arc.bank, 1)] });
   for (const b of BR.slice(0, 1)) L.push({ sec: 'river', nodes: [pz(b)] });
   L.push({ sec: 'river', nodes: [ev(arc.riverMid)] });
@@ -155,7 +155,8 @@ export function travel(run, to) {
   if (!from.next.includes(to)) return null;
   run.node = to; run.visited.push(to);
   const n = run.map.nodes[to];
-  const cost = n.cost ?? 0;
+  // 계획에서 버스를 타지 않기로 했으면 버스 칸은 지나가기만 한다(밤길 비용 없음)
+  const cost = n.kind === 'bus' && run.plan?.city && run.plan.city.route !== 'bus' ? 0 : (n.cost ?? 0);
   const shown = cost ? applyDelta(run, { warmth: -cost }) : [];
   checkFail(run);
   return { node: n, shown };
@@ -261,7 +262,7 @@ export function puzzleOutcome(run, boardId, status) {
     checkFail(run);
     const t = status === 'dawn'
       ? ['동쪽이 밝아 온다. 둑으로 물러나 숨었다.']
-      : ['빛이 멈췄다. 누군가 소리쳤지만, 둑 아래 구덩이까지 엎드려 기어갔다.'];
+      : ['누군가 소리쳤다. 둑 아래 구덩이까지 엎드려 기어갔다.'];
     t.push(run.over ? '' : '숨이 가라앉기를 기다려 처음 자리에서 다시.');
     return { title: status === 'dawn' ? '날이 밝는다' : '들켰다', text: t.filter(Boolean), shown };
   }

@@ -13,7 +13,7 @@ export const CHARACTERS = [
     fig: { p: 'boy', c: null },
     art: 'char_boy',
     scenes: ['boy_scene1', 'boy_scene2'],
-    start: { money: 2, warmth: 6, stamina: 4 },
+    start: { money: 2, warmth: 6, stamina: 5 },
     why: '겨울을 하나 더 날 자신이 없다. 어머니가 먼저 강을 건넜다는 말을 들었다.',
     keep: '어머니를 다시 만나는 것.',
     intro: [

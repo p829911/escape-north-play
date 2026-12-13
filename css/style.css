@@ -366,3 +366,29 @@ button { font: inherit; color: inherit; }
 
 .intro .art { background-position: 72% center; }
 .intro .art::after { background: linear-gradient(90deg, rgba(15,20,28,.78) 0%, rgba(15,20,28,.35) 45%, rgba(15,20,28,0) 70%), linear-gradient(180deg, rgba(15,20,28,0) 50%, var(--ink) 100%); }
+
+/* ---------- 건너기 계획 ---------- */
+.plan .clue { font-size: 14px; color: var(--muted); margin: 4px 0; line-height: 1.6; }
+.prows { display: flex; flex-direction: column; gap: 12px; margin: 18px 0 6px; }
+.prow { display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: start; }
+.prow .lab { font-size: 12px; letter-spacing: .12em; color: var(--accent); padding-top: 10px; }
+.prow .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt { font: inherit; color: var(--text); background: rgba(48,62,83,.35); border: 1px solid rgba(115,124,135,.35); border-radius: 10px; padding: 7px 11px 8px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 1px; min-width: 0; transition: background .15s, border-color .15s; }
+.opt b { font-weight: 500; font-size: 14px; }
+.opt span { font-size: 11.5px; color: var(--muted); }
+.opt:hover { background: rgba(48,62,83,.6); }
+.opt[aria-checked=true] { border-color: rgba(242,230,200,.75); background: rgba(242,230,200,.1); box-shadow: inset 0 0 0 1px rgba(242,230,200,.25); }
+.opt[aria-checked=true] b { color: var(--light); }
+.opt[disabled] { opacity: .35; cursor: default; }
+.prows.locked .opt:not([aria-checked=true]) { opacity: .28; }
+.psum { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+.ptags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.ptags span { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(194,122,74,.55); color: #efc4a3; background: rgba(194,122,74,.08); }
+@media (max-width: 700px) {
+  .prow { grid-template-columns: 1fr; gap: 4px; }
+  .prow .lab { padding-top: 0; }
+  .opt { padding: 6px 9px 7px; }
+  .opt b { font-size: 13.5px; }
+}
+.prows.locked .opt[aria-checked=true] { opacity: 1; }
+@media (max-width: 899px) { .event.plan .pic { height: 26vh; min-height: 170px; } }

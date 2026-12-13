@@ -5,17 +5,18 @@ import {
   memoryEntry, busResult, busLastLine, puzzleOutcome, riverDoneLines,
 } from './core/journey.js';
 import { CHARACTERS } from './core/characters.js';
+import { PLANS, planClues, visibleRows, applyPlan } from './core/plans.js';
 import { loadMemory, saveMemory, clearMemory } from './core/memory.js';
 import { mountPuzzle, clearSeenRules } from './ui/puzzle-screen.js';
-import { initAudio, setScene, sfx, setMuted, isMuted, engineLevel } from './ui/audio.js';
+import { initAudio, setScene, sfx, setMuted, isMuted, engineLevel, setRain } from './ui/audio.js';
 
 const app = document.getElementById('app');
 const fade = document.getElementById('fade');
 const MODE_KEY = 'kg_mode';
-const PLANS_ON = false; // 계획 레이어(건너기 계획·검문소 앞)
+const PLANS_ON = true; // 계획 레이어(건너기 계획·검문소 앞)
 export function getMode() { try { return localStorage.getItem(MODE_KEY) || 'story'; } catch { return 'story'; } }
 function setMode(v) { try { localStorage.setItem(MODE_KEY, v); } catch {} }
-const hooks = { puzzle: null };
+const hooks = { puzzle: null, plan: null, bus: null };
 let run = null;
 let cleanup = null;
 let screenName = '';
@@ -233,6 +234,7 @@ function drawMap(svg, foot) {
     // 모양: 사건 = 원, 퍼즐 = 마름모, 버스 = 네모, 끝 = 작은 점
     let shape;
     if (n.kind === 'river') shape = `<path class="ring" d="M ${x} ${y - 7.5} L ${x + 7.5} ${y} L ${x} ${y + 7.5} L ${x - 7.5} ${y} Z" fill="${fill}" stroke="${ring}" stroke-width="1.3"/>`;
+    else if (n.kind === 'plan') shape = `<circle class="ring" cx="${x}" cy="${y}" r="7.5" fill="${fill}" stroke="${ring}" stroke-width="1.3"/><circle cx="${x}" cy="${y}" r="2.6" fill="${ring}"/>`;
     else if (n.kind === 'bus') shape = `<rect class="ring" x="${x - 7}" y="${y - 5}" width="14" height="10" rx="2" fill="${fill}" stroke="${ring}" stroke-width="1.3"/>`;
     else shape = `<circle class="ring" cx="${x}" cy="${y}" r="${n.kind === 'end' ? 4 : 6.5}" fill="${fill}" stroke="${ring}" stroke-width="1.3"/>`;
     const right = n.x <= 0.5;
@@ -270,7 +272,8 @@ function openNode(id) {
   const n = run.map.nodes[id];
   if (n.kind === 'event') eventScreen(n.event);
   else if (n.kind === 'river') puzzle(n.board);
-  else if (n.kind === 'bus') bus();
+  else if (n.kind === 'plan') planScreen(n.plan);
+  else if (n.kind === 'bus') { if (run.plan.city && run.plan.city.route !== 'bus') { run.trace[run.node] = '타지 않았다'; complete(); } else bus(); }
   else if (n.kind === 'end') { run.over = { kind: 'end' }; final(); }
 }
 
@@ -330,6 +333,74 @@ function choose(choices, i) {
   res.querySelector('[data-cont]').onclick = () => complete();
   sfx.paper();
   return true;
+}
+
+// ---------- 건너기 계획 ----------
+const SFX_PLAN = { rain: () => { setRain(true); setTimeout(() => setRain(false), 2600); }, bell: () => { sfx.look(); setTimeout(() => sfx.look(), 700); }, caught: () => sfx.caught(), footsteps: () => sfx.footsteps(5, 0.5), engine: () => { engineLevel(0.06); setTimeout(() => engineLevel(0), 2400); } };
+function planScreen(id) {
+  const P = PLANS[id];
+  const c = planClues(run, id);
+  const picks = { ...P.defaults(run) };
+  go('event', () => {
+    const lines = P.lines(run, c);
+    app.innerHTML = `
+    <section class="screen event plan" tabindex="-1" data-plan="${id}">
+      <div class="pic"><div class="art" data-art style="background-image:url(${art(P.art(run))})"></div></div>
+      <div class="body">
+        <div class="reveal" data-main>
+          <p class="place" style="animation-delay:.05s">${esc(P.place)} · 계획</p>
+          <h2 style="animation-delay:.12s">${esc(P.title)}</h2>
+          ${lines.map((t, i) => `<p class="${i ? 'clue' : 't'}" style="animation-delay:${0.25 + i * 0.22}s">${esc(t)}</p>`).join('')}
+          <div class="prows" data-rows style="animation-delay:${0.4 + lines.length * 0.22}s"></div>
+          <p class="psum" data-sum></p>
+          <div class="choices" style="animation-delay:${0.6 + lines.length * 0.22}s"><button class="btn" data-go type="button">이대로 간다</button></div>
+        </div>
+        <div class="result reveal" data-result hidden></div>
+        <div style="margin-top:18px" data-resbar>${resHTML()}</div>
+      </div>
+    </section>`;
+    const rowsEl = app.querySelector('[data-rows]');
+    const sumEl = app.querySelector('[data-sum]');
+    const draw = () => {
+      const rows = visibleRows(run, id, picks);
+      for (const r of rows) if (!r.opts.find(o => o.id === picks[r.id] && o.ok)) picks[r.id] = (r.opts.find(o => o.ok) || r.opts[0]).id;
+      rowsEl.innerHTML = rows.map(r => `<div class="prow" data-row="${r.id}"><span class="lab">${esc(r.label)}</span><div class="opts" role="radiogroup" aria-label="${esc(r.label)}">${r.opts.map(o => `<button type="button" class="opt" role="radio" data-opt="${o.id}" aria-checked="${picks[r.id] === o.id}" ${o.ok ? '' : 'disabled'}><b>${esc(o.label)}</b>${o.sub ? `<span>${esc(o.sub)}</span>` : ''}</button>`).join('')}</div></div>`).join('');
+      sumEl.textContent = rows.map(r => r.opts.find(o => o.id === picks[r.id])?.label).filter(Boolean).join(' · ');
+      rowsEl.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => { picks[b.closest('[data-row]').dataset.row] = b.dataset.opt; sfx.ui(); draw(); });
+    };
+    draw();
+    app.querySelector('[data-go]').onclick = () => resolvePlan(id, picks);
+    hooks.plan = { picks, pick: (row, opt) => { picks[row] = opt; draw(); }, go: () => resolvePlan(id, picks) };
+    return () => { hooks.plan = null; };
+  });
+}
+
+function resolvePlan(id, picks) {
+  const main = app.querySelector('[data-main]'); if (!main || main.dataset.done) return;
+  main.dataset.done = '1';
+  const res = applyPlan(run, id, picks, run.rng);
+  const shown = applyDelta(run, res.delta);
+  checkFail(run);
+  const P = PLANS[id];
+  const sumTxt = visibleRows(run, id, picks).map(r => r.opts.find(o => o.id === picks[r.id])?.label).filter(Boolean).join(' · ');
+  run.log.push({ node: run.node, choice: sumTxt });
+  run.trace[run.node] = sumTxt.slice(0, 16);
+  main.querySelector('.choices').remove();
+  main.querySelector('[data-rows]').classList.add('locked');
+  main.querySelectorAll('[data-opt]').forEach(b => b.disabled = true);
+  if (res.art) { const a = app.querySelector('[data-art]'); a.style.backgroundImage = `url(${art(res.art)})`; }
+  const r = app.querySelector('[data-result]');
+  r.hidden = false;
+  const tl = res.text.slice(0, 4);
+  r.innerHTML = `${tl.map((t, j) => `<p style="animation-delay:${0.3 + j * 0.9}s">${esc(t)}</p>`).join('')}
+    ${res.tags?.length ? `<div class="ptags" style="animation-delay:${0.4 + tl.length * 0.9}s">${res.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+    <div style="animation-delay:${0.5 + tl.length * 0.9}s">${deltaHTML(shown)}</div>
+    <div class="choices" style="animation-delay:${0.7 + tl.length * 0.9}s"><button class="btn" data-cont type="button">${run.over ? '…' : id === 'river' ? '얼음으로 내려간다' : '간다'}</button></div>`;
+  const rs = app.querySelector('[data-resbar] .res'); if (rs) rs.outerHTML = resHTML();
+  sfx.paper();
+  (res.sfx || []).forEach((k, i) => setTimeout(() => SFX_PLAN[k]?.(), window.__fast ? 0 : 500 + i * 900));
+  r.querySelector('[data-cont]').onclick = () => complete();
+  r.scrollIntoView?.({ block: 'nearest' });
 }
 
 // ---------- 강 ----------
@@ -403,7 +474,8 @@ function riverDone() {
 // ---------- 버스 검문 ----------
 function bus() {
   go('bus', () => {
-    const note = run.clues.bus || (run.flags.busTip ? { name: '우물가 여자', text: '눈 뜨고 있는 사람한테 말을 건다.' } : null);
+    const note = run.plan.city?.bus?.note || run.clues.bus || (run.flags.busTip ? { name: '우물가 여자', text: '눈 뜨고 있는 사람한테 말을 건다.' } : null);
+    const HOLD = BUS_HOLD_MS * (run.plan.city?.bus?.holdMul || 1);
     app.innerHTML = `
     <section class="screen bus" tabindex="-1">
       <div class="art" style="background-image:url(${art(BUS.art)})"></div>
@@ -429,8 +501,8 @@ function bus() {
     }));
     later(400 + lines.length * 1500 - 600, () => { tempt.hidden = false; sec.classList.add('closed'); sfx.footsteps(6, 0.7, 0.3); engineLevel(0.03); });
     const holdStart = 400 + lines.length * 1500;
-    later(holdStart + BUS_HOLD_MS * 0.55, () => sfx.footsteps(4, 0.65));
-    later(holdStart + BUS_HOLD_MS, () => resolve(false));
+    later(holdStart + HOLD * 0.55, () => sfx.footsteps(4, 0.65));
+    later(holdStart + HOLD, () => resolve(false));
     function resolve(moved) {
       if (finished) return; finished = true;
       timers.forEach(clearTimeout);
@@ -540,6 +612,7 @@ window.__g = {
   get busy() { return busy; },
   get puzzle() { return hooks.puzzle; },
   get bus() { return hooks.bus; },
+  get plan() { return hooks.plan; },
   done,
   start: (seed, ch) => startRun(seed, ch),
   title, map, wall, intro, pick,
