@@ -10,10 +10,10 @@ export const BASE = { empty: 0.03, cairn: 0.03, bribed: 0.02, dogin: 0.05, one: 
 export const REF = { bank: 0.08, ice: 0.12 };
 export const PATROL = 0.36; // 새 교대 순찰 시간을 모르면 강둑 위험에 더해진다
 export const SAVE = { rope: 0.8, strong: 0.65, none: 0.3 };
-export const RISK_CUT = [0.05, 0.15, 0.3];
+export const RISK_CUT = [0.05, 0.15, 0.3, 0.5];
 // ▲▲/▲ 기준은 절대값: 그 줄 하나가 한 사람의 가능성을 스무 번에 한 번꼴(0.05) 이상 바꾸면 '크게', 그 아래(백 번에 한 번 이상)는 '약간' — 달마다 같은 줄이 ▲와 ▲▲를 오가지 않게
 export const SIZE_BIG = 0.05;
-export const riskWord = p => p < RISK_CUT[0] ? '낮음' : p < RISK_CUT[1] ? '보통' : p < RISK_CUT[2] ? '위험' : '매우 위험';
+export const riskWord = p => p < RISK_CUT[0] ? '낮음' : p < RISK_CUT[1] ? '보통' : p < RISK_CUT[2] ? '위험' : p < RISK_CUT[3] ? '매우 위험' : '절망적';
 // 빈도 말(퍼센트 대신): 이런 밤 N번이면 한 번꼴
 export function freqWord(p) {
   if (p < 0.04) return '스무 번에 한 번도 안 된다';
@@ -96,7 +96,7 @@ export function assumedState(run, night, p, method) {
   if (h.cairn?.p === p) return { state: 'cairn', note: `내 가설: ${name} 경비는 돌탑${h.cairn.f ? '(이 밤은 순찰 조건이 아니다)' : '(순찰이 도는 밤은 아직 모른다)'}`, src: 'hyp', ev: evidence(run, 'cairn', p, h.cairn.f) };
   return { state: 'one', note: `${name} 경비는 모른다 — 평소처럼 경비 하나로 본다`, src: null };
 }
-const leakExp = (run, pid) => { const pp = run.people[pid]; if (pp.mark === 'trust') return 0; if (pp.mark === 'doubt') return 0.9; return 0.25; };
+export const leakExp = (run, pid) => { const pp = run.people[pid]; if (pp.discredited != null) return 0; if (pp.mark === 'trust') return 0; if (pp.mark === 'doubt') return 0.9; return 0.25; };
 
 // ---------- 요인 목록(계획·판정 공통) ----------
 // view: { truth: false } 계획 / { truth: true, choice, push, leaker, decoyed } 판정
@@ -167,7 +167,18 @@ export function buildFactors(run, d, view = {}) {
       if (real !== L) F.push({ key: 'bank.leak.' + k.pid, stage: 'bank', blend: real, cat: 'hidden', t: real ? `${J(k.name, '가', '이')} 날을 알렸다 — 경비들이 기다렸다` : `${J(k.name, '는', '은')} 날을 알았지만 아무에게도 알리지 않았다` });
     }
   }
-  if (view.truth && view.decoyed) F.push({ key: 'bank.decoy', stage: 'bank', mul: 0.6, cat: 'hidden', t: `경비들이 엉뚱한 밤·곳을 지켰다 — 거짓 날짜를 들은 사람이 알렸다` });
+  // 역이용: 거짓 날짜를 흘린 사람(이달·다음 달)이 이 계획의 진짜 날을 모르면 — 밀고자라면 매복은 그가 들은 초소로 간다
+  for (const pid of Object.keys(run.people)) {
+    const pp = run.people[pid];
+    if (PEOPLE[pid].region !== 'river' || pp.decoy == null || run.turn - pp.decoy > 1) continue;
+    const nm = PEOPLE[pid].name, dp = POSTS[pp.decoyPost ?? 0].name, L = leakExp(run, pid);
+    if (K.date.some(k => k.pid === pid)) { add({ key: 'bank.decoy.' + pid, stage: 'bank', mul: 1, t: `역이용 안 먹힌다: ${nm}에게 '${dp}'라고 흘렸지만 그는 이 계획의 진짜 날을 안다` }); continue; }
+    if (p === pp.decoyPost) { add({ key: 'bank.decoy.' + pid, stage: 'bank', blend: L * 0.8, t: `거짓 날짜로 흘린 바로 그 곳(${dp})이다 — ${nm}${josa(nm, '가', '이')} 밀고자라면 매복이 여기 있다${pp.mark === 'doubt' ? ' · 내가 의심하는 사람' : ''}`, leak: true }); if (view.truth) { const real = pp.informant ? 0.8 : 0; if (Math.abs(real - L * 0.8) > 1e-9) F.push({ key: 'bank.decoy.' + pid, stage: 'bank', blend: real, cat: 'hidden', t: real ? `${nm}${josa(nm, '는', '은')} 밀고자였다 — 흘린 그 초소에 경비가 모여 있었다` : `${nm}${josa(nm, '는', '은')} 밀고자가 아니었다 — 거짓말은 아무 데도 가지 않았다` }); } continue; }
+    add({ key: 'bank.decoy.' + pid, stage: 'bank', mul: 1 - 0.6 * L, t: `역이용: 매복이 ${dp}로 간다 — ${nm}에게 '${dp}로 간다'고 흘렸다${pp.mark === 'doubt' ? '(내가 의심하는 사람 — 밀고자라면 이 밤 이 곳 경비가 준다)' : '(밀고자라면 이 밤 이 곳 경비가 준다 · 의심 표시가 없어 기대는 작게)'}`, decoyF: true });
+    if (view.truth) { const real = pp.informant ? 0.3 : 1; if (Math.abs(real - (1 - 0.6 * L)) > 1e-9) F.push({ key: 'bank.decoy.' + pid, stage: 'bank', mul: real, cat: 'hidden', t: pp.informant ? `${nm}${josa(nm, '는', '은')} 밀고자였다 — 매복은 ${dp}에 가 있었다, 이 둑의 경비가 줄었다` : `${nm}${josa(nm, '는', '은')} 밀고자가 아니었다 — 경비는 평소대로였다` }); }
+  }
+  // 역이용이 맞았다: 헛걸음 뒤로 군 사무소는 그 밀고자의 말을 버렸다 — 둑 경비가 느슨하다(남은 달 내내)
+  { const disc = Object.keys(run.people).filter(pid => run.people[pid].discredited != null && run.people[pid].discredited < run.turn); if (disc.length) add({ key: 'bank.lax', stage: 'bank', mul: 0.5, t: `헛걸음 뒤 둑 경비가 느슨하다 — ${disc.map(pid => PEOPLE[pid].name).join(', ')}의 거짓 날짜에 속은 뒤로 군 사무소가 강가 보고를 덜 믿는다` }); }
   if (view.push) F.push({ key: 'bank.push', stage: 'bank', mul: 1.3, cat: 'choice', t: '출발 때 골목의 손전등을 무릅쓰고 나왔다' });
   // 3) 얼음·물
   const known = S.ice || d.method === 'guide';

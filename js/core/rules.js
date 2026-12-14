@@ -15,6 +15,17 @@ export const ALL_KINDS = ['gap', 'cairn', 'surge', 'dog'];
 // 규칙 셋: 판마다 네 종류(빈틈·돌탑·증원·개) 중 셋을 뽑는다. 초소·조건은 모두 따로 무작위(tools/dist.mjs로 분포 검사).
 //  빈틈(gap): 조건 밤엔 그 초소가 빈다 / 돌탑(cairn): 그 초소 경비는 돌탑, 조건 밤엔 진짜 순찰
 //  증원(surge): 조건 밤엔 그 초소 경비가 둘 / 개(dog): 그 초소엔 개가 있다, 조건 밤엔 개를 들여놓는다
+// recent: 직전 판 배치 { kinds, posts:{kind:p} } — 같은 규칙 조합·같은 초소 배치가 연달아 나오면 한 번 더 굴린다(가중치 낮춤)
+export function makeRulesAvoid(rng, recent) {
+  let R = makeRules(rng);
+  if (!recent) return R;
+  for (let k = 0; k < 2; k++) {
+    const sameKinds = recent.kinds && recent.kinds.join() === R.kinds.join();
+    const samePost = recent.posts && R.kinds.filter(x => recent.posts[x] === R[x].p).length >= 2;
+    if ((sameKinds && rng() < 0.6) || (samePost && rng() < 0.6)) R = makeRules(rng); else break;
+  }
+  return R;
+}
 export function makeRules(rng) {
   const kinds = shuffle(rng, ALL_KINDS).slice(0, 3);
   const posts = shuffle(rng, [0, 1, 2]);

@@ -632,3 +632,18 @@ details.mfold.panel { margin-top: .5rem; }
   /* 토스트는 지도 위 '지난달' 줄을 가리지 않게 아래 행동 줄 바로 위로 */
   .toast { position: fixed; top: auto; bottom: calc(118px + env(safe-area-inset-bottom)); }
 }
+
+/* v11: 감시 예고 · 절망적 등급 */
+.lv-xxhi { background: rgba(140,40,40,.6); color: #ffe0d8; font-weight: 600; }
+.riskbox.lv-xxhi { border-color: #c0392b; box-shadow: 0 0 0 1px #c0392b inset; }
+.forecast { flex-basis: 100%; font-size: 12.5px; color: var(--muted); border: 1px solid rgba(255,255,255,.08); border-radius: 8px; padding: 6px 10px; margin: 0 0 4px; }
+.forecast summary { cursor: pointer; list-style: none; color: var(--text); }
+.forecast summary::-webkit-details-marker { display: none; }
+.forecast summary::before { content: '▸ '; color: var(--faint); }
+.forecast[open] summary::before { content: '▾ '; }
+.forecast .fc { margin: 4px 0 0; line-height: 1.5; }
+.forecast.fc-risk, .forecast.fc-end { border-color: rgba(181,87,74,.7); }
+.forecast.fc-end summary, .fc-end span { color: #ffb0a0; }
+.forecast.fc-risk summary, .fc-risk span { color: #f0c09c; }
+.actions { flex-wrap: wrap; }
+@media (max-width: 860px) { .actions .forecast { grid-column: 1 / -1; } }

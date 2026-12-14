@@ -13,7 +13,7 @@ const T = run => Math.min(run.turn, LAST_TURN);
 
 export function afterStart(run) {
   const ms = far(run);
-  const ct = run.crossedTurn ?? T(run);
+  const ct = Math.max(run.crossedTurn ?? T(run), ...ms.map(m => m.crossedTurn ?? 0)); // 그림은 마지막으로 건넌 달의 계절
   const A = run.after = { step: 'arrive', beats: [], done: false, place: null, ticket: false, clothes: run.items.clothes || 0, bribe: false, busTip: knowsInfo(run, 'busTip', ms) };
   const behind = alive(run).filter(m => m.loc !== 'far').concat(run.members.filter(m => m.status === 'stayed'));
   // 따로 건넌 사람들이 다시 만나는 장면(나눠 건넜으면)
@@ -27,6 +27,15 @@ export function afterStart(run) {
   ], ok: true });
   // 건넌 뒤 강 저편에서 잃은 사람(남겨 둔 사람이 불려 가는 등): 강가의 '멈춤'이 없었으니 여기서 먼저 멈춘다
   const farLoss = (run.losses || []).filter(l => !/버스|공짜 방|따로 데려가/.test(l.where) && run.crossedTurn != null && l.turn >= run.crossedTurn && !(run.griefChoices || []).some(g => g.turn === l.turn));
+  // 나눠 건넌 판: 먼저 건넌 사람들이 지내던 거처를 이어 쓴다(어디에 숨을지 처음처럼 다시 묻지 않는다)
+  if (turns.length > 1 && run.flags.farHide) {
+    const early = ms.filter(m => m.crossedTurn !== turns[turns.length - 1]), late = ms.filter(m => m.crossedTurn === turns[turns.length - 1]);
+    const hn = run.flags.farHide === 'shed' ? '옥수수밭 창고' : run.flags.farHide === 'oki' ? '옥이 언니 집' : '벽돌 공장 뒤 셋째 집';
+    const span = turns[turns.length - 1] - turns[0];
+    A.place = run.flags.farHide; A.continued = true;
+    A.beats.push({ id: 'hide', art: 'cx_shed_dark', title: '숨을 곳 — 이어서', text: [`${hn}. ${names(early)}${josa(early[early.length - 1].name, '가', '이')} ${span === 1 ? '한 달' : `${span}달`}을 버틴 곳이다.`, `${names(late)}의 자리는 벌써 깔려 있었다. 옥수숫대를 한 겹 더 깔았다.`], ok: true });
+    A.step = 'prep';
+  }
   if (farLoss.length) { const nm = [...new Set(farLoss.flatMap(l => l.names))]; A.grief = { names: nm, who: run.members.find(m => m.name === nm[0]), next: 'arrive', where: 'far' }; A.step = 'grief'; A.beats[0].text.push(`강 저편에서 소식이 왔다. ${nm.join(', ')}${josa(nm[nm.length - 1], '는', '은')} ${farLoss[0].where}.`); }
   return A;
 }
@@ -186,6 +195,8 @@ export function busRisk(run, prep, choice = null) {
   if (A.busTip) { ctx *= 0.7; fs.push(factor('붐비는 첫차 — 검문이 짧다', 0.7)); }
   else { ctx *= 1.5; fs.push(factor('버스 시간을 모른다 — 한낮 버스, 검문이 길다(물안·건너편 사람에게 들을 수 있다)', 1.5)); }
   if (run.flags.pathFrom) { const pn = PEOPLE[run.flags.pathFrom].name; if (run.people[run.flags.pathFrom].informant) { ctx *= 1.5; fs.push(factor(`${pn}에게 들은 정류장에 검문이 미리 와 있었다 — 그가 우리 길을 알렸다`, 1.5)); } else { ctx *= 0.3; fs.push(factor(`검문 전 정류장에서 내려 둑길로 돈다 — ${pn}에게 들은 길`, 0.3)); } }
+  { const desc = run.informants.filter(pid => run.people[pid].descPassed != null && run.people[pid].discredited == null); if (desc.length) { ctx *= 2; fs.push(factor('물안에서 흘린 누군가가 우리 인상착의까지 넘겼다 — 검문이 우리를 찾는다(그 밀고자를 역이용해 신용을 꺾었다면 버려졌을 것이다)', 2)); } }
+  { const disc = Object.keys(run.people).filter(pid => run.people[pid].discredited != null); if (disc.length) { ctx *= 0.4; fs.push(factor(`${disc.map(pid => PEOPLE[pid].name).join(', ')}의 보고가 헛걸음으로 버려졌다 — 검문 명단에 우리 인상착의가 없다`, 0.4)); } }
   if (prep.work) { ctx *= 1.1; fs.push(factor('하루 일하며 얼굴이 알려졌다', 1.1)); }
   if (A.exposed) { ctx *= 1.4; fs.push(factor('묵은 집 주소가 뜯긴 편지에 적혀 있었다', 1.4)); }
   if (ms.length >= 3) { const g = 1 + (ms.length - 2) * 0.05; ctx *= g; fs.push(factor(`${ms.length}명이 한 버스에`, g)); }
@@ -401,7 +412,7 @@ export function chooseGrief(run, id) {
     run.afterGrief = { where: 'far', names: nm, choice: id, text: b.text[0] };
     (run.griefChoices = run.griefChoices || []).push({ turn: Math.max(0, run.turn - 1), far: true, text: `건너편에서 ${nm}의 소식을 듣고 — ${b.text[0].replace(/\.$/, '')}` });
     b.basis = '결과는 바뀌지 않는다 — 그래도 셈하지 않고 넘어갈 수는 없었다';
-    A.beats.push(b); A.grief = null; A.step = 'arrive';
+    A.beats.push(b); A.grief = null; A.step = A.continued ? 'prep' : 'arrive';
     return b;
   }
   if (id === 'wait') {

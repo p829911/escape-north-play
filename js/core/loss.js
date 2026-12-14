@@ -32,6 +32,16 @@ export function griefLine(run, s, lost, idx = 0, ctx = {}) {
   return adult[idx % adult.length];
 }
 
+// 같은 밤 같은 문장을 다른 사람이 이미 받았을 때의 다른 반응
+export function griefAlt(run, s, lost, idx = 0) {
+  const L = lost[0], who = lost.length > 1 ? lost.map(m => m.name).join(', ') : L.name;
+  const alt = [
+    `${J(s.name, '는', '은')} ${who}의 보따리를 끌어안고 앉아 새벽을 맞았다.`,
+    `${J(s.name, '는', '은')} 아무에게도 말을 걸지 않았다. 손등만 계속 문질렀다.`,
+    `${J(s.name, '는', '은')} ${who}${josa(who, '가', '이')} 늘 앉던 자리를 한 번 쓸고 그 옆에 누웠다.`,
+  ];
+  return alt[(idx + run.turn) % alt.length];
+}
 // 가장 크게 흔들리는 사람: 잃은 사람의 아이·부모·형제 순
 export function mostAttached(run, survivors, lost) {
   const score = s => { const r = relOf(run, s, lost[0]); return ['엄마', '아빠'].includes(r) ? 4 : PARENT.includes(r) ? 3 : ['형', '언니', '동생'].includes(r) ? 2 : 1; };

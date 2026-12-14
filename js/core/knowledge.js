@@ -29,7 +29,7 @@ export const hostOf = run => LODGING[run.flags.lodging]?.host || null;
 export function hereWhy(run, pid) {
   const p = run.people[pid], out = [];
   if (hostOf(run) === pid) out.push(`${LODGING[run.flags.lodging].name} 주인`);
-  else if (p.wasHost && run.turn - (p.wasHostTurn ?? run.turn) <= 1) out.push('전에 묵었던 집 주인(옮긴 뒤 두 달)');
+  else if (p.wasHost && run.turn - (p.wasHostTurn ?? run.turn) <= 0) out.push('전에 묵었던 집 주인(옮긴 그 달만)');
   if (p.met > 0 && p.lastMet != null && run.turn - p.lastMet <= 1) out.push(`최근 만남 — 얼굴을 안다(만난 뒤 두 달)`);
   if (p.used) out.push('부탁했다');
   if (p.heardSong) out.push('노래로 고향을 알았다');
@@ -47,7 +47,7 @@ export function dateWhy(run, pid, plan) {
   return null;
 }
 const J = w => w + josa(w, '는', '은');
-const decoyFresh = (run, p) => p.decoy != null && run.turn - p.decoy <= 1;
+export const decoyFresh = (run, p) => p.decoy != null && run.turn - p.decoy <= 1;
 
 // 화면용: 지금(또는 이 계획대로라면) 누가 무엇을 아는가
 export function knowers(run, plan = null) {
@@ -81,12 +81,17 @@ export function leakCheck(run, plan, rng) {
   for (const pid of run.informants) {
     if (PEOPLE[pid].region !== 'river') continue;
     const p = run.people[pid];
+    if (p.discredited != null) continue; // 헛걸음으로 신용을 잃은 밀고자: 알려도 아무도 오지 않는다
     const d = dateWhy(run, pid, plan);
     if (d) {
       if (decoyFresh(run, p)) decoyFailed = pid;
       const ch = 1; // 규칙: 밀고자는 날을 알면 반드시 알린다(그래서 날을 알았는데 둑이 조용했다면 그 사람은 밀고자가 아니다)
       if (!leak && rng() < ch) { leak = pid; path = leakPath(run, pid, plan); }
-    } else if (decoyFresh(run, p) && hereWhy(run, pid).length) decoyed = pid;
+    } else if (decoyFresh(run, p)) {
+      // 역이용: 거짓 날짜를 믿은 밀고자는 매복을 그 초소로 보낸다 — 그 초소로 건너면 매복, 다른 곳이면 그 밤 경비가 준다
+      if (plan && p.decoyPost === plan.post) { if (!leak) { leak = pid; path = `${J(PEOPLE[pid].name)} 우리가 흘린 그 초소(${['1초소', '2초소', '3초소'][p.decoyPost]})에 경비를 모았다 — 거짓 날짜로 고른 곳으로 우리가 갔다.`; } }
+      else decoyed = pid;
+    }
   }
   return { leak, decoyed, path, decoyFailed };
 }

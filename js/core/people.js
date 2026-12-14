@@ -33,9 +33,12 @@ const WARM = [
   '"얼굴 익히지 마라, 서로 좋을 게 없다." 그러고는 웃었다.',
 ];
 
-export function makePeople(rng, preset) {
+// 가중 무작위(뒤에서 빼며): 직전 판 밀고자는 가중치를 낮춘다(체감 다양성) — 판을 이어 보면 같은 사람이 연달아 나오는 일이 드물다
+export function weightedPick(rng, arr, n, w) { const pool = [...arr], out = []; while (out.length < n && pool.length) { const tot = pool.reduce((s, x) => s + w(x), 0); let r = rng() * tot, i = 0; for (; i < pool.length - 1; i++) { r -= w(pool[i]); if (r <= 0) break; } out.push(pool.splice(i, 1)[0]); } return out; }
+export const RECENT_W = 0.25;
+export function makePeople(rng, preset, avoid = []) {
   const nInf = rng() < 0.3 ? 2 : 1;
-  const informants = shuffle(rng, SUSPECTS).slice(0, nInf);
+  const informants = avoid && avoid.length ? weightedPick(rng, SUSPECTS, nInf, x => avoid.includes(x) ? RECENT_W : 1) : shuffle(rng, SUSPECTS).slice(0, nInf);
   const people = {};
   // 무고한 사람의 의심 단서는 서로 다른 키(같은 문장 금지)
   const softKeys = shuffle(rng, Object.keys(SOFT));
@@ -131,7 +134,7 @@ export const GIFTS = {
 export function giftReady(run, pid) {
   const p = run.people[pid];
   // 밀고자도 겉으로는 돕는다(감자·옷·주소) — 도움은 무고의 증거가 아니다. 단서가 어긋나는지로 가린다.
-  if (p.gift != null || !GIFTS[pid]) return false;
+  if (p.gift != null || !GIFTS[pid] || p.offended != null) return false;
   if (p.informant) return ['daebok', 'sunduk', 'oki'].includes(pid) && p.met >= 2;
   return p.clues.some(c => c.kind === 'explain' || c.kind === 'warm');
 }
