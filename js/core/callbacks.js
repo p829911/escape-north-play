@@ -14,6 +14,14 @@ export const CALLBACKS = {
   first: { name: '먼저 가라' },
   song: { name: '옛 노래' },
   chief: { name: '반장의 장부' },
+  decoy: { name: '거짓 날짜' },
+  wait: { name: '기다림' },
+  gift_daebok: { name: '대복 아저씨의 감자' },
+  gift_han: { name: '한 사장의 쪽지' },
+  gift_sunduk: { name: '순덕 아주머니의 옷' },
+  gift_ferry: { name: '어부의 물때' },
+  gift_guard: { name: '경비병의 교대 시간' },
+  gift_oki: { name: '옥이 언니의 주소' },
 };
 
 export function setup(run, id, text) {

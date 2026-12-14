@@ -183,7 +183,7 @@ img { display: block; }
 .member.gone span { display: block; font-size: 12px; color: var(--muted); }
 .actions { border-top: 1px solid var(--line); padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; }
 .planline { width: 100%; font-size: 13px; color: var(--light); }
-.toast { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); background: rgba(15,20,28,.92); border: 1px solid var(--line2); padding: 10px 18px; border-radius: 3px; font-family: var(--serif); z-index: 60; transition: opacity .6s; max-width: 90vw; }
+.toast { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); pointer-events: none; background: rgba(15,20,28,.92); border: 1px solid var(--line2); padding: 10px 18px; border-radius: 3px; font-family: var(--serif); z-index: 60; transition: opacity .6s; max-width: 90vw; }
 .toast.out { opacity: 0; }
 
 /* 모달 */
@@ -447,11 +447,8 @@ img { display: block; }
   .evart { margin: 0 -16px 12px; height: 160px; }
   .beat-card h3 { font-size: 24px; }
   .beat-card p.serif { font-size: 16px; }
-  #mute { top: auto; bottom: 14px; left: 10px; right: auto; }
-  .main .actions { padding-left: 58px; }
-  .nb-body { overflow-x: auto; }
-  .rec { min-width: 560px; }
-  .tools { margin-right: 40px; }
+  #mute { top: 8px; right: 8px; width: 44px; height: 44px; }
+  .tools { margin-right: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
@@ -462,3 +459,73 @@ img { display: block; }
 .stat-legend dd { margin: 0; color: var(--muted); }
 .stats i { font-style: normal; font-size: 10px; color: var(--faint); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .side-legend { flex-direction: column; gap: 3px; margin: 10px 4px 4px; font-size: 12px; }
+
+/* v6: 수첩 카드·조건별 관찰·도움 */
+.rec-cards { display: none; }
+.rcard { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; margin-bottom: 8px; }
+.rch { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 4px; }
+.rch b { font-family: var(--serif); }
+.rcard ul { list-style: none; margin: 0; padding: 0; }
+.rcard li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px dashed var(--line); font-size: 14px; }
+.rcard li small { color: var(--faint); }
+.rcf { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.unseen { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+.unseen b { color: var(--text); margin-right: 8px; font-weight: 500; }
+.fresh { font-size: 12px; color: var(--light); }
+.giftline { font-size: 12.5px; color: var(--good) !important; }
+
+/* v6: 잃는 장면 */
+.cross.caught .art.beat { filter: grayscale(.35) brightness(.8); }
+.cross.caught .beat-card h3 { color: var(--text); }
+.cross.caught .beat-card p.serif { font-size: 19px; }
+.losses { margin: 18px 0 0; padding: 12px 16px; border-left: 2px solid var(--c4); background: rgba(30,38,50,.6); }
+.losses p.serif { margin: 0 0 4px; font-size: 16px; }
+.lines li.t-grief p { color: #3c3a36; font-style: normal; }
+
+/* v6: 건넌 뒤 장면 */
+.ask { font-size: 18px; color: var(--light); margin: 14px 0 4px; font-weight: 600; }
+.tg { display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 15px; color: var(--text); }
+.tg input { width: 20px; height: 20px; accent-color: var(--light); }
+.party { display: flex; gap: 6px; align-items: center; margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.party img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line2); }
+.party span { margin-left: 6px; }
+.after .beat-card { max-width: 860px; }
+.member.farwait { cursor: default; opacity: .8; background: rgba(30,38,50,.5); }
+.farnote { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+
+/* v6: 상단 감시·소리, 하단 바 고정, 모바일 */
+body[data-screen="main"] #mute { display: none; }
+.tools { display: flex; gap: 8px; margin-right: 0; }
+.mutebtn.off { color: var(--faint); }
+.watchchip { display: flex; gap: 10px; font-size: 13px; color: var(--muted); }
+.watchchip b { color: var(--text); font-weight: 500; }
+.watchchip .warm b { color: #f0c09c; }
+.watchchip .hot b { color: #ffb0a0; }
+.actions { justify-content: flex-start; }
+.actions .restnote { font-size: 12.5px; color: var(--muted); margin-left: auto; }
+.btn.primary.endturn { min-width: 168px; justify-content: center; }
+.tbtn { min-height: 40px; }
+@media (max-width: 860px) {
+  .topbar { position: sticky; top: 0; z-index: 20; }
+  .watchchip { order: 3; width: 100%; font-size: 12.5px; }
+  .actions { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .actions .planline { grid-column: 1 / -1; }
+  .actions .btn.ghost { grid-column: 1; justify-self: start; }
+  .actions .restnote { grid-column: 1; margin: 0; align-self: center; }
+  .actions .btn.primary.endturn { grid-column: 2; grid-row: span 2; align-self: end; min-width: 150px; min-height: 48px; }
+  .toast { bottom: 120px; max-width: 86vw; font-size: 14px; }
+  .rec { display: none; }
+  .rec-cards { display: block; }
+  .tab, .mk, .pin, .link, .tbtn, .x, .opt, .sg, .btn, .hyp select, .popt .btn { min-height: 44px; }
+  .x { width: 44px; height: 44px; }
+  .mk { padding: 8px 14px; }
+  .pin { padding: 8px 12px; }
+  .tab { padding: 10px 12px; }
+  .link { display: inline-flex; align-items: center; padding: 0 8px; }
+  .hyp select { font-size: 16px; max-width: 100%; }
+  .hyp p { line-height: 2.4; }
+  .season-strip li { font-size: 10px; }
+  .season-strip li b { font-size: 11px; }
+  .riskbox ul { font-size: 13px; }
+  .beat-card { padding-bottom: calc(6vh + env(safe-area-inset-bottom)); }
+}

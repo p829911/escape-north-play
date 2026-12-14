@@ -32,7 +32,8 @@ export const ART = {
   cx_far_winter: { moon: false, lit: false, river: 'ice', people: 0, snow: true },
   cx_far_spring: { moon: false, lit: false, river: 'water', people: 0, snow: false },
   cx_retreat: { moon: false, lit: false, river: 'any', people: 0, snow: 'any' },
-  cx_caught_hand: { moon: false, lit: true, river: 'any', people: 'vague', snow: 'any' },
+  cx_caught_hand: { moon: false, lit: true, river: 'water', people: 'vague', snow: false },
+  cx_caught_ice: { moon: false, lit: true, river: 'ice', people: 'vague', snow: true },
   cx_empty_place: { moon: false, lit: false, river: 'none', people: 0, snow: 'any' },
   cx_search: { moon: false, lit: true, river: 'none', people: 'vague', snow: 'any' },
   cx_room_door: { moon: false, lit: false, river: 'none', people: 0, snow: 'any' },
@@ -95,7 +96,7 @@ export function crossArt(ctx) {
     return 'cx_ice_dawn';
   }
   if (beat === 'far') return snow ? 'cx_far_winter' : 'cx_far_spring';
-  if (beat === 'caught') return 'cx_caught_hand';
+  if (beat === 'caught') return rk === 'ice' ? 'cx_caught_ice' : 'cx_caught_hand';
   return 'cx_retreat';
 }
 

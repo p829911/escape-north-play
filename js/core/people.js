@@ -55,10 +55,10 @@ export function makePeople(rng, preset) {
   return { people, informants };
 }
 
-// 만남 한 번: 말주변 4 이상(또는 방언이 안 나온다)이면 단서 둘
-export function meet(run, pid, member) {
+// 만남 한 번: 말주변 4 이상(또는 방언이 안 나온다)이면 단서 둘(한 달에 두 사람을 만나면 한 사람에 하나씩)
+export function meet(run, pid, member, nOverride = null) {
   const p = run.people[pid];
-  const n = member.stats.talk >= 4 || member.traits.includes('accent') ? 2 : 1;
+  const n = nOverride ?? (member.stats.talk >= 4 || member.traits.includes('accent') ? 2 : 1);
   p.met++;
   const got = [];
   for (let i = 0; i < n && p.queue.length; i++) {
@@ -97,3 +97,17 @@ export function verdictFromClues(p) {
 
 export function personName(pid) { return PEOPLE[pid].name; }
 export { J };
+
+// 믿을 만한 사람(밀고자가 아님 — 의심이 풀린 뒤)을 다시 만나면 한 번 받는 도움. 안 만나면 얻을 수 없다.
+export const GIFTS = {
+  daebok: { name: '언 감자 한 자루', text: '대복 아저씨가 광에서 언 감자 한 자루를 내왔다. "가는 길에 먹어."' },
+  han: { name: '건너편 숨을 곳', text: '한 사장이 담배를 비벼 끄며 종이쪽을 내밀었다. "건너가면 벽돌 공장 뒤 셋째 집. 내 이름 대."' },
+  sunduk: { name: '건너편 옷 한 벌', text: '순덕 아주머니가 보따리를 풀었다. 건너편 사람들이 입는 누빔 외투 한 벌. "말투는 못 바꿔도 옷은 바꿀 수 있지."' },
+  ferry: { name: '얼음과 물때', text: '늙은 어부가 강을 보며 말했다. "얼음은 새벽 두 시가 제일 단단해. 물은 바람 잘 때 건너." — 어느 곳에서 건너든 덜 위험하다.' },
+  guard: { name: '교대 시간', text: null },
+  oki: { name: '언니 집', text: '옥이가 달걀 바구니 밑에서 쪽지를 꺼냈다. "언니 집이에요. 마을 끝, 불 켜진 문."' },
+};
+export function giftReady(run, pid) {
+  const p = run.people[pid];
+  return !p.informant && !p.gift && GIFTS[pid] && p.clues.some(c => c.kind === 'explain' || c.kind === 'warm');
+}
