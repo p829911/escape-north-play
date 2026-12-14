@@ -11,7 +11,7 @@ export const CALLBACKS = {
   gear_cloth: { name: '흰 천' },
   gear_pole: { name: '장대' },
   gear_rope: { name: '밧줄' },
-  first: { name: '먼저 가라' },
+  first: { name: '먼저 간 사람' },
   song: { name: '옛 노래' },
   chief: { name: '반장의 장부' },
   decoy: { name: '거짓 날짜' },

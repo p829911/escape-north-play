@@ -122,5 +122,8 @@ export const GIFTS = {
 };
 export function giftReady(run, pid) {
   const p = run.people[pid];
-  return !p.informant && !p.gift && GIFTS[pid] && p.clues.some(c => c.kind === 'explain' || c.kind === 'warm');
+  // 밀고자도 겉으로는 돕는다(감자·옷·주소) — 도움은 무고의 증거가 아니다. 단서가 어긋나는지로 가린다.
+  if (p.gift != null || !GIFTS[pid]) return false;
+  if (p.informant) return ['daebok', 'sunduk', 'oki'].includes(pid) && p.met >= 2;
+  return p.clues.some(c => c.kind === 'explain' || c.kind === 'warm');
 }

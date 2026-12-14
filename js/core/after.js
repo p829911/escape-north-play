@@ -285,6 +285,7 @@ export function chooseBus(run, id) {
   A.passed = far(run).map(m => m.id);
   run.end = { kind: far(run).length ? 'arrived' : 'lost' };
   if (run.flags.letter) payoff(run, 'letter', '여정 끝 — 문틈의 편지는 누군가 읽었을 것이다');
+  if (run.cb.empty_seat && !run.cb.empty_seat.payText) payoff(run, 'empty_seat', '버스에서도 그 자리는 비워 두었다');
   return b;
 }
 

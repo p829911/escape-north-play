@@ -21,7 +21,7 @@ export function newRun(presetId, seed = (Math.random() * 1e9) | 0) {
     money: P.money, food: P.food, items: { coat: 1, cloth: 0, pole: 0, rope: 0 },
     watch: { home: 1, river: 2, far: 2 }, trust: 3,
     rules, nights: [], records: [], rumors: [], people, informants,
-    hyp: { gap: { f: null, p: null, pins: [] }, cairn: { p: null, f: null, pins: [] }, surge: { f: null, p: null, pins: [] } },
+    hyp: { gap: { f: null, p: null, pins: [] }, cairn: { p: null, f: null, pins: [] }, surge: { f: null, p: null, pins: [] }, dog: { p: null, f: null, pins: [] } },
     flags: {}, cb: {}, reports: [], timeline: [], cur: null, pendingEvent: null, eventQueue: [], iceInfo: {},
     plan: null, crossings: [], crossedTurn: null, end: null, recSeq: 1, hinted: {}, seenEvents: [], pass: false,
     stats: { observes: 0, contacts: 0, commands: 0 },
@@ -120,11 +120,13 @@ export function registerLoss(run, lost, where) {
   run.losses.push({ turn: run.turn, names: lost.map(m => m.name), where });
   const surv = alive(run);
   if (!surv.length) return;
-  const g = mostAttached(run, surv, lost);
+  // 가장 크게 흔들리는 사람은 잃은 곳에 함께 있던 사람 중에서(멀리 있던 사람이 '그 자리를 다시 지나가지' 않게)
+  const near = surv.filter(s => s.loc === (lost[0].loc || s.loc));
+  const g = mostAttached(run, near.length ? near : surv, lost);
   const names = lost.map(m => m.name).join(', ');
   surv.forEach((s, i) => {
     const already = run.cur.lines.some(l => l.tag === 'grief' && l.who === s.name);
-    line(run, { who: s, text: already ? `${J(s.name, '는', '은')} 이제 아무 말도 하지 않았다.` : griefLine(run, s, lost, i), d: [chg(run, 'mor', s === g ? -2 : -1, s)], why: `${names}${josa(lost[lost.length - 1].name, '는', '은')} 돌아오지 않았다 — ${where}`, tag: 'grief' });
+    line(run, { who: s, text: already ? `${J(s.name, '는', '은')} 이제 아무 말도 하지 않았다.` : griefLine(run, s, lost, i), d: [chg(run, 'mor', s === g ? -2 : -1, s)], why: i === 0 ? `${names}${josa(lost[lost.length - 1].name, '는', '은')} 돌아오지 않았다 — ${where}` : '', tag: 'grief' });
   });
   g.griefTurn = run.turn + 1;
   g.griefFor = [...run.flags.lossNames];
@@ -213,7 +215,7 @@ function resolve(run, m, cmd, arg) {
 
 function observeCmd(run, m, nightIdx) {
   const nights = run.nights[run.turn];
-  const ni = nightIdx == null ? informativeNight(run.records, nights) : nightIdx;
+  const ni = nightIdx == null ? informativeNight(run.records, nights, run.rules.kinds) : nightIdx;
   const rec = observe(run.rng, run.rules, run.turn, ni, nights[ni], m, run.recSeq++);
   run.records.push(rec);
   run.stats.observes++;
@@ -243,8 +245,8 @@ function rumorCmd(run, m) {
     } else if (m.loc === 'river') {
       const r = rng();
       if (r < 0.45) {
-        const kinds = ['gap', 'cairn', 'surge'].filter(x => !run.hinted[x]);
-        const kind = kinds.length ? pick(rng, kinds) : pick(rng, ['gap', 'cairn', 'surge']);
+        const kinds = run.rules.kinds.filter(x => !run.hinted[x]);
+        const kind = kinds.length ? pick(rng, kinds) : pick(rng, run.rules.kinds);
         run.hinted[kind] = true;
         const innocents = ['han', 'sunduk', 'ferry', 'guard', 'oki'].filter(p => !run.people[p].informant);
         const src = rng() < 0.5 && innocents.length ? PEOPLE[pick(rng, innocents)].name : '장터 사람들';
@@ -260,8 +262,8 @@ function rumorCmd(run, m) {
         const infRiver = run.informants.filter(p => PEOPLE[p].region === 'river');
         const fromInf = infRiver.length && rng() < 0.7;
         if (rng() < 0.25) { const tx = '"도시로 가는 첫차는 붐벼서 검문이 짧다더라." — 장터 사람들'; run.flags.busTip = true; news(run, { kind: 'rumor', text: tx }); if (!run.rumors.some(x => x.text === tx)) run.rumors.push({ turn: run.turn, text: tx, kind: 'public' }); continue; }
-        const fs = Object.keys(FEATURES).filter(f => f !== run.rules.gap.f);
-        const ps = [0, 1, 2].filter(p => p !== run.rules.gap.p);
+        const fs = Object.keys(FEATURES).filter(f => f !== run.rules.gap?.f);
+        const ps = [0, 1, 2].filter(p => p !== run.rules.gap?.p);
         const f = pick(rng, fs), p = pick(rng, ps);
         const src = fromInf ? PEOPLE[pick(rng, infRiver)].name : '장터 사람들';
         const text = `"${FEATURES[f].name}엔 ${POSTS[p].name}(${POSTS[p].place})가 빈대." — ${src}`;
@@ -300,7 +302,7 @@ function contactCmd(run, m, arg) {
       const hostWarn = hostOf(run) === id ? ` — 단 ${J(P.name, '는', '은')} 숙소 주인이라 우리 준비를 직접 본다: 숙소를 옮기지 않으면 거짓 날짜가 먹히지 않는다` : '';
       line(run, { who: m, text: `${J(m.name, '가', '이')} ${P.name}에게 "다음 달 그믐에 ${POSTS[(run.rules.guardPost + 1) % 3].name} 쪽으로 간다"고 흘렸다.`, d, why: `${J(P.name, '가', '이')} 밀고자이고 진짜 날을 알 길이 없다면, 이달·다음 달 건너는 밤에 경비는 엉뚱한 곳을 지킨다 — 아니라면 아무 일도 없다${hostWarn}`, tag: 'contact' });
     } else line(run, { who: m, text: `${J(m.name, '가', '이')} ${J(P.name, '를', '을')} 만났다.`, d, why: why || (pid2 ? '말주변 — 한 달에 두 사람' : got.length > 1 ? '말주변 — 단서 둘' : ''), tag: 'contact' });
-    if (id === 'ferry') { const t = run.turn; run.iceInfo[t] = true; run.iceInfo[t + 1] = true; news(run, { kind: 'rumor', text: `늙은 어부: ${iceTalk(run, t)}` }); if (run.flags.songKnown && run.cb.song && !run.cb.song.payText) payoff(run, 'song', '어부가 그 노래를 기억하고 있었다 — "솔골 사람들"이라며 얼음 이야기를 해 주었다'); }
+    if (id === 'ferry') { const t = run.turn; run.iceInfo[t] = true; run.iceInfo[t + 1] = true; { const tx = `${iceTalk(run, t)} — 늙은 어부(${MONTHS[Math.min(t, LAST_TURN)].num}월 얼음)`; news(run, { kind: 'rumor', text: tx }); run.rumors.push({ turn: t, text: tx, kind: 'public' }); } if (run.flags.songKnown && run.cb.song && !run.cb.song.payText) payoff(run, 'song', '어부가 그 노래를 기억하고 있었다 — "솔골 사람들"이라며 얼음 이야기를 해 주었다'); }
     if (giftReady(run, id)) giveGift(run, m, id);
     if (k === 0 && req) requestService(run, m, id);
   }
@@ -319,8 +321,10 @@ function giveGift(run, m, pid) {
   if (pid === 'oki') run.flags.okiAddr = true;
   if (pid === 'guard') {
     const r = run.rules;
-    text = `젊은 경비병이 담배를 받으며 낮게 말했다. "${FEATURES[r.surge.f].name}엔 ${POSTS[r.surge.p].name}에 둘이 서. 교대 순찰은 ${POSTS[r.cairn.p].name} 둑까지 돌고."`;
-    run.rumors.push({ turn: run.turn, text: `"${FEATURES[r.surge.f].name}엔 ${POSTS[r.surge.p].name}(${POSTS[r.surge.p].place})에 경비 둘, 교대 순찰은 ${POSTS[r.cairn.p].name} 둑까지 돈다." — 젊은 경비병(교대 시간)`, kind: 'hint', rule: 'surge', true: true });
+    const tip = r.surge ? `${FEATURES[r.surge.f].name}엔 ${POSTS[r.surge.p].name}(${POSTS[r.surge.p].place})에 둘이 서.` : r.dog ? `${POSTS[r.dog.p].name}(${POSTS[r.dog.p].place}) 개는 ${FEATURES[r.dog.f].name}엔 안에 들여놔.` : `${FEATURES[r.gap.f].name}엔 ${POSTS[r.gap.p].name}가 비어.`;
+    const tip2 = r.cairn ? ` 교대 순찰은 ${FEATURES[r.cairn.f].name}에 ${POSTS[r.cairn.p].name} 둑까지 돌고.` : '';
+    text = `젊은 경비병이 담배를 받으며 낮게 말했다. "${tip}${tip2}"`;
+    run.rumors.push({ turn: run.turn, text: `"${tip}${tip2}" — 젊은 경비병(교대 시간)`, kind: 'hint', rule: r.surge ? 'surge' : r.dog ? 'dog' : 'gap', true: true });
     run.flags.guardTip = true;
   }
   setup(run, 'gift_' + pid, `${PEOPLE[pid].name}: ${G.name}`);
@@ -404,7 +408,7 @@ function upkeep(run) {
     const indoor = m => m.loc === 'river' && ['inn', 'oki'].includes(run.flags.lodging);
     // 솜옷 순서: 노인 → 15살 이하 → 나머지(같으면 나이 많은 순)
     const rank = m => (isElder(m) ? 2 : isYoung(m) ? 1 : 0);
-    const order = [...ms].filter(m => m.loc !== 'far' && !indoor(m)).sort((a, b) => rank(b) - rank(a) || ageOf(b) - ageOf(a));
+    const order = [...ms].filter(m => m.loc !== 'far' && !indoor(m)).sort((a, b) => rank(b) - rank(a) || (rank(a) === 1 ? ageOf(a) - ageOf(b) : ageOf(b) - ageOf(a)));
     const cold = [], warm = [];
     for (const m of order) {
       if (coats > 0) { coats--; warm.push(m); continue; }
@@ -414,7 +418,7 @@ function upkeep(run) {
     if (cold.length) {
       const dd = cold.flatMap(m => [chg(run, 'hp', isElder(m) ? -2 : -1, m)]);
       const tag = m => isElder(m) ? '노인' : isYoung(m) ? `${ageOf(m)}살` : '어른';
-      line(run, { text: `솜옷이 모자랐다: ${cold.map(m => m.name).join(', ')}.`, d: dd, why: `한겨울 · 솜옷 ${run.items.coat}벌은 노인 → 15살 이하 → 어른 순으로 나눴다${warm.length ? ` (입은 사람: ${warm.map(m => `${m.name}(${tag(m)})`).join(', ')})` : ''} · 노인은 −2 · 이달 쉰 사람은 버텼다` });
+      line(run, { text: `솜옷이 모자랐다: ${cold.map(m => m.name).join(', ')}.`, d: dd, why: `한겨울 · 솜옷 ${run.items.coat}벌은 노인 → 어린 아이부터 15살까지 → 어른 순으로 나눴다${warm.length ? ` (입은 사람: ${warm.map(m => `${m.name}(${tag(m)})`).join(', ')})` : ''} · 노인은 −2 · 이달 쉰 사람은 버텼다` });
     }
     if (warm.length && run.cb.gear_coat && !run.cb.gear_coat.payText) payoff(run, 'gear_coat', `한겨울 ${warm.map(m => m.name).join(', ')}${J(warm[warm.length - 1].name, '가', '이').slice(-1)} 솜옷으로 버텼다`);
   }
@@ -519,6 +523,7 @@ export function checkEnd(run) {
   else if (far.length && (far.length === all.length || run.turn > LAST_TURN)) run.end = { kind: 'after' }; // 건넌 뒤 장면(버스 검문)이 남았다
   else if (run.turn > LAST_TURN) run.end = { kind: 'summer' };
   if (run.end && run.end.kind !== 'after' && run.flags.letter) payoff(run, 'letter', '여정 끝 — 문틈의 편지는 누군가 읽었을 것이다');
+  if (run.end && run.end.kind !== 'after' && run.cb.empty_seat && !run.cb.empty_seat.payText) payoff(run, 'empty_seat', '끝까지 그 자리에는 아무도 앉지 않았다');
   return run.end;
 }
 
@@ -528,6 +533,7 @@ export function hypMarks(run, night, p) {
   if (h.gap.f && h.gap.p === p && night.f.includes(h.gap.f)) out.push({ kind: 'gap', text: '내 가설: 빈다' });
   if (h.cairn.p === p) out.push(h.cairn.f && night.f.includes(h.cairn.f) ? { kind: 'surge', text: '내 가설: 돌탑이지만 이 밤엔 순찰' } : { kind: 'cairn', text: '내 가설: 돌탑' });
   if (h.surge.f && h.surge.p === p && night.f.includes(h.surge.f)) out.push({ kind: 'surge', text: '내 가설: 둘' });
+  if (h.dog?.p === p) out.push(h.dog.f && night.f.includes(h.dog.f) ? { kind: 'cairn', text: '내 가설: 이 밤엔 개를 들여놓는다' } : { kind: 'surge', text: '내 가설: 개가 있다' });
   return out;
 }
 export { nightLabel, trueState, STATE_WORD };

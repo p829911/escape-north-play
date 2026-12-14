@@ -7,40 +7,53 @@ export const STATE_WORD = {
   two: '경비 둘',
   still: '경비 하나 — 밤새 움직이지 않음',
   patrol: '순찰 하나 — 둑을 걸어 지나감',
+  dog: '경비 하나 + 개 — 개가 짖음',
 };
+export const KIND_NAME = { gap: '빈틈', cairn: '돌탑', surge: '증원', dog: '개' };
+export const ALL_KINDS = ['gap', 'cairn', 'surge', 'dog'];
 
-// 규칙 셋: 빈틈(gap) · 돌탑(cairn) · 증원(surge). 초소 셋은 서로 다르다.
+// 규칙 셋: 판마다 네 종류(빈틈·돌탑·증원·개) 중 셋을 뽑는다. 초소·조건은 모두 따로 무작위(tools/dist.mjs로 분포 검사).
+//  빈틈(gap): 조건 밤엔 그 초소가 빈다 / 돌탑(cairn): 그 초소 경비는 돌탑, 조건 밤엔 진짜 순찰
+//  증원(surge): 조건 밤엔 그 초소 경비가 둘 / 개(dog): 그 초소엔 개가 있다, 조건 밤엔 개를 들여놓는다
 export function makeRules(rng) {
+  const kinds = shuffle(rng, ALL_KINDS).slice(0, 3);
   const posts = shuffle(rng, [0, 1, 2]);
-  const feats = shuffle(rng, FEATURE_IDS.filter(f => f !== 'cold')).slice(0, 1);
-  // 빈틈 조건은 cold 포함 전부 가능하지만, 한겨울 한정 조건(cold)은 덜 나오게
-  const gapF = rng() < 0.15 ? 'cold' : feats[0];
-  const surgeF = shuffle(rng, FEATURE_IDS.filter(f => f !== gapF && f !== 'cold'))[0];
-  // 돌탑 초소에도 조건이 있다: 증원 밤엔 교대 순찰이 돌탑 초소까지 돈다(진짜 경비 하나). → 돌탑만 알아서는 안 되고 증원 조건을 함께 알아야 한다.
-  return {
-    gap: { f: gapF, p: posts[0] },
-    cairn: { p: posts[1], f: surgeF },
-    surge: { f: surgeF, p: posts[2] },
-    guardPost: pick(rng, [0, 1, 2]), // 젊은 경비병이 서는 초소
-  };
+  const noCold = FEATURE_IDS.filter(f => f !== 'cold');
+  const R = { kinds: ALL_KINDS.filter(k => kinds.includes(k)) };
+  const used = [];
+  for (const [i, k] of kinds.entries()) {
+    let f;
+    if (k === 'gap') f = rng() < 0.15 ? 'cold' : pick(rng, noCold);
+    else f = pick(rng, noCold.filter(x => !(k === 'surge' && used.includes(x)) && !(k === 'dog' && used.includes(x))));
+    used.push(f);
+    R[k] = { f, p: posts[i] };
+  }
+  // 빈틈·증원·개의 조건이 겹치면 다시(한 조건이 두 규칙을 동시에 움직이면 가려낼 수 없다)
+  const fs = ['gap', 'surge', 'dog'].filter(k => R[k]).map(k => R[k].f);
+  if (new Set(fs).size < fs.length) return makeRules(rng);
+  R.guardPost = pick(rng, [0, 1, 2]); // 젊은 경비병이 서는 초소
+  return R;
 }
 
 export function ruleText(rules) {
-  return {
-    gap: `${FEATURES[rules.gap.f].name}에는 ${POSTS[rules.gap.p].name}(${POSTS[rules.gap.p].place})가 빈다.`,
-    cairn: `${POSTS[rules.cairn.p].name}(${POSTS[rules.cairn.p].place})의 경비는 사람이 아니다 — 돌탑이다. 단 ${FEATURES[rules.cairn.f].name}엔 교대 순찰이 그 초소까지 돈다.`,
-    surge: `${FEATURES[rules.surge.f].name}에는 ${POSTS[rules.surge.p].name}(${POSTS[rules.surge.p].place}) 경비가 둘로 는다.`,
-  };
+  const P = k => `${POSTS[rules[k].p].name}(${POSTS[rules[k].p].place})`;
+  const out = {};
+  if (rules.gap) out.gap = `${FEATURES[rules.gap.f].name}에는 ${P('gap')}가 빈다.`;
+  if (rules.cairn) out.cairn = `${P('cairn')}의 경비는 사람이 아니다 — 돌탑이다. 단 ${FEATURES[rules.cairn.f].name}엔 교대 순찰이 그 초소까지 돈다.`;
+  if (rules.surge) out.surge = `${FEATURES[rules.surge.f].name}에는 ${P('surge')} 경비가 둘로 는다.`;
+  if (rules.dog) out.dog = `${P('dog')}엔 개가 있다 — 단 ${FEATURES[rules.dog.f].name}에는 개를 들여놓는다.`;
+  return out;
 }
 
 // 그 밤 그 초소의 실제 상태
 export function trueState(rules, night, p) {
-  if (p === rules.cairn.p) return night.f.includes(rules.cairn.f) ? 'patrol' : 'cairn';
-  if (p === rules.gap.p && night.f.includes(rules.gap.f)) return 'empty';
-  if (p === rules.surge.p && night.f.includes(rules.surge.f)) return 'two';
+  if (rules.cairn && p === rules.cairn.p) return night.f.includes(rules.cairn.f) ? 'patrol' : 'cairn';
+  if (rules.gap && p === rules.gap.p && night.f.includes(rules.gap.f)) return 'empty';
+  if (rules.surge && p === rules.surge.p && night.f.includes(rules.surge.f)) return 'two';
+  if (rules.dog && p === rules.dog.p) return night.f.includes(rules.dog.f) ? 'one' : 'dog';
   return 'one';
 }
-export const watched = s => s === 'one' || s === 'patrol' ? 1 : s === 'two' ? 2 : 0; // 실제로 강을 보는 사람 수
+export const watched = s => s === 'one' || s === 'patrol' ? 1 : s === 'two' || s === 'dog' ? 2 : 0; // 실제로 강을 보는 사람 수
 
 function availFeats(turn) {
   const m = MONTHS[turn];
@@ -72,12 +85,10 @@ export function makeNights(rng, turn, rules, base = 0) {
       f.sort();
       return { day, f, moon: kind === 'full', phase: kind, turn };
     });
-    const hasG = nights.some(n => n.f.includes(rules.gap.f));
-    const hasS = nights.some(n => n.f.includes(rules.surge.f));
-    const hasNone = nights.some(n => !n.f.includes(rules.gap.f) && !n.f.includes(rules.surge.f));
-    const gapOk = availFeats(turn).includes(rules.gap.f) ? hasG : true;
-    const surgeOk = availFeats(turn).includes(rules.surge.f) ? hasS : true;
-    if (gapOk && surgeOk && hasNone) return nights;
+    const cf = ['gap', 'surge', 'dog'].filter(k => rules[k]).map(k => rules[k].f);
+    const hasNone = nights.some(n => cf.every(f => !n.f.includes(f)));
+    const condOk = cf.every(f => !availFeats(turn).includes(f) || nights.some(n => n.f.includes(f)));
+    if (condOk && hasNone) return nights;
   }
   // 조건 밤을 못 만들면(그믐이 달 밖으로 빠진 달) 조건만 보장하고 돌려준다
   return makeNightsLoose(rng, turn, rules, base);
@@ -115,7 +126,7 @@ export function observe(rng, rules, turn, nightIdx, night, m, recId) {
   if (rng() < errRate(m)) {
     const p = pick(rng, vis);
     const s = posts[p];
-    posts[p] = s === 'empty' ? 'one' : s === 'two' ? 'one' : s === 'still' ? 'one' : s === 'patrol' ? 'still' : (rng() < 0.5 ? 'empty' : 'two');
+    posts[p] = s === 'empty' ? 'one' : s === 'two' ? 'one' : s === 'dog' ? 'one' : s === 'still' ? 'one' : s === 'patrol' ? 'still' : (rng() < 0.5 ? 'empty' : 'two');
     wrong = p;
   }
   return { id: recId, turn, nightIdx, day: night.day, f: [...night.f], moon: night.moon, posts, by: m.id, byName: m.name, rel: reliability(m), wrong, truth };
@@ -129,6 +140,7 @@ export function recordFits(rec, kind, h) {
   if (s == null) return null; // 그 초소를 못 봤다
   if (kind === 'gap') return rec.f.includes(h.f) ? s === 'empty' : s !== 'empty';
   if (kind === 'surge') return rec.f.includes(h.f) ? s === 'two' : s !== 'two';
+  if (kind === 'dog') return rec.f.includes(h.f) ? s !== 'dog' : s === 'dog';
   if (kind === 'cairn') {
     // 'one'은 판단 불가(못 알아봄). 조건까지 세운 가설이면 그 조건 밤엔 '순찰'이어야 맞다.
     if (h.f == null) return s === 'still' ? true : (s === 'one' || s === 'patrol') ? null : false;
@@ -153,7 +165,7 @@ export function bestHyp(records, kind) {
     for (const r of records) {
       const fit = recordFits(r, kind, h);
       if (fit === false) miss += r.rel;
-      else if (fit === true && (kind === 'cairn' ? true : r.f.includes(h.f))) sup += kind === 'cairn' && r.f.includes(h.f) ? 1.2 : 1;
+      else if (fit === true && (kind === 'cairn' || kind === 'dog' ? true : r.f.includes(h.f))) sup += (kind === 'cairn' || kind === 'dog') && r.f.includes(h.f) ? 1.2 : 1;
     }
     const score = sup - miss * 1.6;
     if (!best || score > best.score) { best = { h, score, sup, miss }; ties = 0; } else if (score === best.score) ties++;
@@ -163,15 +175,15 @@ export function bestHyp(records, kind) {
 
 // 완벽한 기록이라면 남는 가설 수(충분성 검사)
 export function consistentCount(records, kind) {
-  return allHyps(kind).filter(h => records.every(r => recordFits(r, kind, h) !== false) && records.some(r => recordFits(r, kind, h) === true && r.f.includes(h.f)) && (kind !== 'cairn' || records.some(r => recordFits(r, kind, h) === true && !r.f.includes(h.f)))).length;
+  return allHyps(kind).filter(h => records.every(r => recordFits(r, kind, h) !== false) && records.some(r => recordFits(r, kind, h) === true && r.f.includes(h.f)) && (kind !== 'cairn' && kind !== 'dog' || records.some(r => recordFits(r, kind, h) === true && !r.f.includes(h.f)))).length;
 }
 
 // 정보가 가장 많은 밤(봇·'맡긴다' 기본값): 아직 남은 빈틈·증원 가설을 가장 많이 가르는 밤
-export function informativeNight(records, nights) {
+export function informativeNight(records, nights, kinds = ['gap', 'surge', 'dog']) {
   let best = 0, bestScore = -1;
   nights.forEach((n, i) => {
     let score = 0;
-    for (const kind of ['gap', 'surge']) {
+    for (const kind of kinds.filter(k => k !== 'cairn')) {
       const alive = allHyps(kind).filter(h => records.every(r => recordFits(r, kind, h) !== false));
       const yes = alive.filter(h => n.f.includes(h.f)).length;
       score += Math.min(yes, alive.length - yes) + (yes ? 0.5 : 0);
@@ -187,10 +199,11 @@ export function ruleHint(rng, rules, kind) {
   if (kind === 'gap') return `${FEATURES[rules.gap.f].name}엔 경비들이 초소 하나를 비운다더라. 어느 초소인지는 모른다.`;
   if (kind === 'cairn') return `${POSTS[rules.cairn.p].place} 쪽 경비가 장터에 내려오는 걸 본 사람이 없다더라. 그쪽은 물살이 세서 사람도 잘 안 건넌다고. 그래도 어떤 밤엔 그 둑에도 순찰이 돈다더라.`;
   if (kind === 'surge') return `${FEATURES[rules.surge.f].name}엔 어딘가 경비가 늘어난다더라.`;
+  if (kind === 'dog') return `어느 초소엔 밤마다 개가 짖는다더라. 그런데 어떤 밤엔 조용하대.`;
   return '';
 }
 export function falseHint(rng, rules) {
-  const fs = FEATURE_IDS.filter(f => f !== rules.gap.f);
-  const ps = [0, 1, 2].filter(p => p !== rules.gap.p);
+  const fs = FEATURE_IDS.filter(f => f !== rules.gap?.f);
+  const ps = [0, 1, 2].filter(p => p !== rules.gap?.p);
   return { f: pick(rng, fs), p: pick(rng, ps), text: null };
 }
