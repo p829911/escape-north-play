@@ -29,7 +29,7 @@ function go(fn, scene) {
 const pips = (n, max = 5, cls = '') => `<span class="pips ${cls}" aria-label="${n}/${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
 const watchBar = (v) => `<span class="watch ${v >= 8 ? 'hot' : v >= 5 ? 'warm' : ''}" aria-label="감시 ${v}/10">${Array.from({ length: 10 }, (_, i) => `<i class="${i < v ? 'on' : ''}"></i>`).join('')}</span>`;
 const featChips = n => n.f.map(f => `<span class="chip f-${f}">${FEATURES[f].short}</span>`).join('') + (n.moon ? '<span class="chip moon">보름</span>' : '') + (!n.f.length && !n.moon ? '<span class="chip plain">평범</span>' : '');
-const deltaChips = d => d.map(x => `<span class="dc ${x.amt > 0 ? 'up' : 'down'}">${esc(x.label)} ${x.amt > 0 ? '+' : '−'}${Math.abs(x.amt)}</span>`).join('');
+const deltaChips = d => d.map(x => `<span class="dc ${(x.amt > 0) !== /감시/.test(x.label) ? 'up' : 'down'}">${esc(x.label)} ${x.amt > 0 ? '+' : '−'}${Math.abs(x.amt)}</span>`).join('');
 const lvCls = l => ({ '낮음': 'lo', '보통': 'mid', '위험': 'hi', '매우 위험': 'xhi' }[l]);
 const mapArt = t => (t >= 1 && t <= 4 ? 'map_region' : 'map_region_spring');
 const evPlace = (ev, run) => typeof ev.place === 'function' ? ev.place(run) : ev.place || '';
@@ -125,7 +125,7 @@ function mainScreen() {
       <div class="side">
         <div class="roster">${alive(run).map(m => memberCard(m)).join('')}
           ${run.members.filter(m => m.status !== 'ok').map(m => `<div class="member gone"><img src="${img(m.art)}" alt="" width="44" height="44"><div><b>${m.name}</b><span>${esc(m.lostWhy || '')}</span></div></div>`).join('')}
-          <dl class="stat-legend side-legend">${STATS.map(s => `<div><dt>${s.name}</dt><dd>${s.hint}</dd></div>`).join('')}</dl>
+          <dl class="stat-legend side-legend">${STATS.map(s => `<div><dt>${s.name}</dt><dd>${s.hint}</dd></div>`).join('')}<div><dt>기력</dt><dd>지금 몸 상태. 0이 되면 일어나지 못하고 다음 달엔 쉬어야 한다</dd></div><div><dt>사기</dt><dd>버틸 마음. 1 이하면 일해도 덜 번다</dd></div></dl>
         </div>
         <div class="actions">
           ${plan ? `<div class="planline">건너기 계획: ${nightLabel(run.turn, nights[plan.night])} · ${plan.method === 'broker' ? '브로커가 정한 곳' : POSTS[plan.post].place} · ${METHODS[plan.method].name} · ${plan.who.map(id => memberById(run, id).name).join(', ')} <button class="link" data-act="plan">고치기</button></div>` : ''}
@@ -377,7 +377,7 @@ function reviewScreen() {
       <h3 class="serif">돌아온 선택 <small>심은 선택 ${cbs.length} · 돌아온 것 ${cbs.filter(c => c.payText).length}</small></h3>
       <ul class="cbs">${cbs.map(c => `<li class="${c.payText ? 'paid' : ''}"><span class="cbm">${MONTHS[Math.min(c.setupTurn, LAST_TURN)].num}월</span>${esc(c.setupText)}<span class="arrow">${c.payText ? '→' : '…'}</span>${c.payText ? `<span class="cbm">${MONTHS[Math.min(c.payTurn, LAST_TURN)].num}월</span>${esc(c.payText)}` : '<span class="muted">돌아오기 전에 여정이 끝났다</span>'}</li>`).join('') || '<li class="muted">심어 둔 선택이 없다.</li>'}</ul>
       ${missed.length ? `<h3 class="serif">놓친 것</h3><ul class="plain">${missed.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
-      <h3 class="serif">같은 갈림길의 다른 무리</h3>
+      <h3 class="serif">같은 갈림길의 다른 무리</h3><p class="muted small">지난 판들의 무리다. 판마다 규칙도, 밀고자도 달랐다.</p>
       <ul class="others">${mem.slice(-6).reverse().map(e => `<li><b>${esc(e.group)}</b> · ${esc(e.cross || '건너지 못했다')} · 믿은 사람: ${esc(e.trusted || '없음')} · <span class="muted">${esc(e.line)}</span></li>`).join('')}
       ${mem.length ? '' : '<li class="muted">아직 기억 벽에 다른 무리가 없다.</li>'}</ul>
       <div class="foot"><button class="btn" data-act="towall">기억 벽에 남기고 다른 무리로</button></div>
