@@ -169,12 +169,12 @@ export function watchForecast(run) {
     }
     if (r === 'river') {
       const nObs = act.filter(x => x.c === 'observe').length, o0 = run.stats.observes;
-      if (nObs && Math.floor((o0 + nObs) / 3) > Math.floor(o0 / 3)) add(1, `관찰 ${Math.floor((o0 + nObs) / 3) * 3}번째`);
+      if (nObs && Math.floor((o0 + nObs) / 4) > Math.floor(o0 / 4)) add(1, `관찰 ${Math.floor((o0 + nObs) / 4) * 4}번째`);
       if (movers.length && !run.pass) add(1, '물안 도착');
       if (movers.length && !run.pass) for (const mv of movers) if (isYoung(mv) && !movers.some(x => x !== mv && !isYoung(x))) add(1, `${mv.name} 혼자 검문소`);
       const after = here.concat(movers);
-      const market = act.some(x => ['work', 'smuggle', 'contact', 'rumor'].includes(x.c));
-      if (after.filter(m => ageOf(m) >= 13).length >= 3 && market && !(scat.length && scat.length === act.length)) add(1, '낯선 얼굴 셋 이상 + 장터');
+      const market = new Set(act.filter(x => ['work', 'smuggle', 'contact', 'rumor'].includes(x.c)).map(x => x.m.id)).size >= 2;
+      if (after.filter(m => ageOf(m) >= 13).length >= 3 && market && !(scat.length && scat.length === act.length)) add(1, '낯선 얼굴 셋 이상 + 장터에 둘 이상');
       const L = run.flags.lodging || 'reed';
       if (L !== 'reed' && run.turn - (run.flags.lodgingTurn ?? run.turn) >= 3 && here.some(m => m.arrivedTurn !== run.turn) && !(scat.length && scat.length === act.length)) add(1, '같은 숙소 넉 달째');
       if (L === 'inn' && run.flags.innEnter) add(1, '여관 장부');
@@ -218,7 +218,7 @@ export function commandsFor(run, m) {
   // 감시가 높을 때의 큰 감소 수단(대가가 있다): 입막음(돈) · 흩어지기(한 달 행동 불가)
   if (loc !== 'far' && !child && run.watch[loc] >= HUSH_MIN) out.push({ id: 'hush', label: '입막음 — 돈을 돌린다', sub: `반장·장터 수다쟁이들에게 담배와 지폐를 돌린다 · 돈 −${HUSH_COST} · 감시(${REGIONS[loc].name}) −2 · 한 달에 한 번${run.money < HUSH_COST ? ` — 돈이 모자란다(가진 돈 ${run.money})` : ''}`, disabled: run.money < HUSH_COST });
   if (loc === 'river' && run.watch.river >= SCATTER_MIN) out.push({ id: 'scatter', label: '이웃 마을로 한 달 흩어진다', sub: `물안을 한 달 떠나 품을 팔며 숨는다 · 이달 다른 명령·건너기 없음 · 돈 −1 · 기력 −1 · 물안에 있는 사람이 모두 흩어지면 감시 −3, 그달은 거처를 아는 사람도 흘릴 것이 없다, 숙소 머문 달 수가 처음부터 · 일부만 흩어지면 감시 −1` });
-  if (loc === 'home') out.push({ id: 'move', label: '물안으로 이동', sub: (m.traits.includes('carried') ? '업어 줄 사람(체력 4 이상)이 같은 달에 가거나 이미 물안에 있어야 한다(검문소에서 마중해 업는다) · ' : '') + (run.pass ? '통행증 — 검문소 감시 +0' : '강가 마을로 · 이번 달 도착하는 무리 전체 감시(물안) +1') + ' · 이동한 달엔 건너기 명단에 들 수 없다(다음 달부터) · 물안에 낯선 얼굴(13살 이상) 셋 이상이면 매달 감시 +1' });
+  if (loc === 'home') out.push({ id: 'move', label: '물안으로 이동', sub: (m.traits.includes('carried') ? '업어 줄 사람(체력 4 이상)이 같은 달에 가거나 이미 물안에 있어야 한다(검문소에서 마중해 업는다) · ' : '') + (run.pass ? '통행증 — 검문소 감시 +0' : '강가 마을로 · 이번 달 도착하는 무리 전체 감시(물안) +1') + ' · 이동한 달엔 건너기 명단에 들 수 없다(다음 달부터) · 물안에 낯선 얼굴(13살 이상) 셋 이상이 머물고 그달 두 사람 이상이 장터에 나가면 감시 +1' });
   return out;
 }
 
@@ -293,9 +293,9 @@ export function endMonth(run) {
   for (const a of acts) if (a.cmd !== 'cross') resolve(run, a.m, a.cmd, a.arg);
   // 흩어지기: 물안에 있던 사람이 모두(건너는 사람 없이) 흩어지면 감시 −3 · 그달은 누설 없음 · 숙소 머문 달 수 처음부터
   { const sc = run.cur.scatter || []; const rv = acts.filter(a => a.m.loc === 'river'); if (sc.length) { const all = rv.length && rv.every(a => a.cmd === 'scatter'); run.cur.scatterAll = all; line(run, { text: all ? '물안의 우리 자리는 한 달 비어 있었다. 이웃들은 "떠났나 보다" 했다.' : '몇이 물안을 한 달 떠났다. 남은 사람이 있어 자리는 비지 않았다.', d: [chg(run, 'watch.river', all ? -3 : -1)], why: all ? '모두 흩어진 달 — 감시 −3 · 거처를 아는 사람도 이달은 흘릴 것이 없다 · 같은 숙소 머문 달 수가 처음부터' : '일부만 흩어졌다 — 감시 −1(모두 흩어지면 −3)' }); if (all) run.flags.lodgingTurn = run.turn; } }
-  // 관찰은 쌓인다: 강가를 지켜본 밤이 넷째·일곱째·열째…가 될 때마다 갈대밭의 그림자가 눈에 띈다(눈썰미와 상관없이 감시 +1)
+  // 관찰은 쌓인다: 강가를 지켜본 밤이 넷째·여덟째·열두째…가 될 때마다 갈대밭의 그림자가 눈에 띈다(눈썰미와 상관없이 감시 +1)
   const o1 = run.stats.observes, o0 = o1 - acts.filter(a => a.cmd === 'observe').length;
-  if (Math.floor(o1 / 3) > Math.floor(o0 / 3)) line(run, { text: '강가 갈대밭에 같은 그림자가 자주 보인다는 말이 돈다.', d: [chg(run, 'watch.river', 1)], why: `지금까지 관찰 ${o1}번 — 셋째·여섯째·아홉째 관찰마다 눈썰미와 상관없이 감시 +1` });
+  if (Math.floor(o1 / 4) > Math.floor(o0 / 4)) line(run, { text: '강가 갈대밭에 같은 그림자가 자주 보인다는 말이 돈다.', d: [chg(run, 'watch.river', 1)], why: `지금까지 관찰 ${o1}번 — 넷째·여덟째·열두째 관찰마다 눈썰미와 상관없이 감시 +1` });
   if (acts.some(a => a.cmd === 'move') && !at(run, 'home').length && run.flags.leftHomeTurn == null) run.flags.leftHomeTurn = t;
   run.timeline.push(tl);
   return run.cur;
@@ -623,7 +623,7 @@ function upkeep(run) {
       const coldR = month(run).cold || month(run).num === 11;
       const outside = rv.filter(m => !m.restedThisMonth);
       if (coldR && outside.length) line(run, { text: '갈대밭 움막은 바람만 겨우 막았다.', d: outside.map(m => chg(run, 'hp', -1, m)), why: `추운 달 움막 — 아무도 모르는 대신 춥다 · 쉬지 않고 움직인 사람(${outside.map(m => m.name).join(', ')})은 몸이 녹지 않았다${rv.some(m => m.restedThisMonth) ? '(쉰 사람은 서로 붙어 버텼다)' : ''}` });
-      if (run.watch.river >= 4 && run.rng() < 0.35) line(run, { text: '둑길 수색대가 움막 가까이 갈대를 헤집고 지나갔다.', d: [chg(run, 'watch.river', 1)], why: `물안 감시 ${run.watch.river} ≥ 4 — 움막은 수색에 드러난다` });
+      if (run.watch.river >= 4 && run.rng() < 0.2) line(run, { text: '둑길 수색대가 움막 가까이 갈대를 헤집고 지나갔다.', d: [chg(run, 'watch.river', 1)], why: `물안 감시 ${run.watch.river} ≥ 4 — 움막은 수색에 드러난다` });
     }
     if (L === 'ferry' && run.turn + 1 <= LAST_TURN) iceTold(run, run.turn + 1, 'lodging');
   }
@@ -697,11 +697,11 @@ function drift(run) {
     line(run, { text: `물안 검문소를 ${run.arrivals}명이 지났다.`, d: [chg(run, 'watch.river', 1)], why: '도착 +1 — 통행증 없이 낯선 얼굴이 들어온 달(인원과 상관없이 한 번)' });
     run.arrivals = 0;
   }
-  // 낯선 얼굴(13살 이상) 셋 이상이 물안에 있고, 그달 누군가 장터에 얼굴을 내밀었으면(일·밀수·접촉·소문 듣기) 소문이 난다
+  // 낯선 얼굴(13살 이상) 셋 이상이 물안에 있고, 그달 두 사람 이상이 장터에 얼굴을 내밀었으면(일·밀수·접촉·소문 듣기) 소문이 난다
   const strangers = at(run, 'river').filter(m => ageOf(m) >= 13).length;
   const tl = run.timeline[run.timeline.length - 1];
   const seen = tl && tl.turn === run.turn ? tl.cmds.filter(c => ['work', 'smuggle', 'contact', 'rumor'].includes(c.cmd) && at(run, 'river').some(m => m.name === c.who)).map(c => c.who) : [];
-  if (strangers >= 3 && seen.length) line(run, { text: '물안 사람들이 낯선 얼굴들을 입에 올리기 시작했다.', d: [chg(run, 'watch.river', 1)], why: `물안에 낯선 얼굴(13살 이상) ${strangers}명 · 이달 장터에 나간 사람: ${[...new Set(seen)].join(', ')} — 셋 이상이 머물며 장터에 얼굴을 내밀면 소문이 난다` });
+  if (strangers >= 3 && new Set(seen).size >= 2) line(run, { text: '물안 사람들이 낯선 얼굴들을 입에 올리기 시작했다.', d: [chg(run, 'watch.river', 1)], why: `물안에 낯선 얼굴(13살 이상) ${strangers}명 · 이달 장터에 나간 사람: ${[...new Set(seen)].join(', ')} — 셋 이상이 머물며 그달 두 사람 이상이 장터에 얼굴을 내밀면 소문이 난다` });
   // 우리를 아는 밀고자가 물안에 있으면 매달 감시가 오른다(누구인지는 말하지 않는다 — 언제부터 올랐는지가 단서)
   // 누설 규칙(수첩 도움말과 같다): 밀고자는 우리 거처를 아는 달에는 반드시 흘린다. 거처를 모르면 흘릴 수 없다.
   // 그래서 흘린 달엔 그 달 '거처를 아는 사람' 중 누군가가, 조용한 달엔 그 달 거처를 알던 사람은 밀고자가 아니다.

@@ -194,7 +194,7 @@ export function busRisk(run, prep, choice = null) {
   else if (!prep.ticket) fs.push(factor('버스표가 없다 — 걸어서 다음 정류장, 표 검사에 걸릴 수 있다', 1.5));
   else fs.push(factor(`버스표 ${ms.filter(m => !kidOf(m)).length}장 — 표 검사는 넘긴다(신분은 묻는다)`, 0.8));
   if (A.busTip && prep.practice) { ctx *= 1.3; fs.push(factor('밤새 말투를 연습하느라 첫차(다섯 시 사십 분)를 놓쳤다 — 한낮 버스, 검문이 길다', 1.3)); }
-  else if (A.busTip) { ctx *= 0.7; fs.push(factor('붐비는 첫차 — 검문이 짧다', 0.7)); }
+  else if (A.busTip) { ctx *= 0.55; fs.push(factor('붐비는 첫차 — 검문이 짧다', 0.55)); }
   else { ctx *= 1.5; fs.push(factor('버스 시간을 모른다 — 한낮 버스, 검문이 길다(물안·건너편 사람에게 들을 수 있다)', 1.5)); }
   if (run.flags.pathFrom) { const pn = PEOPLE[run.flags.pathFrom].name; if (run.people[run.flags.pathFrom].informant) { ctx *= 1.5; fs.push(factor(`${pn}에게 들은 정류장에 검문이 미리 와 있었다 — 그가 우리 길을 알렸다`, 1.5)); } else { ctx *= 0.3; fs.push(factor(`검문 전 정류장에서 내려 둑길로 돈다 — ${pn}에게 들은 길`, 0.3)); } }
   { const desc = run.informants.filter(pid => run.people[pid].descPassed != null && run.people[pid].discredited == null); if (desc.length) { ctx *= 2; fs.push(factor('물안에서 흘린 누군가가 우리 인상착의까지 넘겼다 — 검문이 우리를 찾는다(그 밀고자를 역이용해 신용을 꺾었다면 버려졌을 것이다)', 2)); } }
@@ -211,7 +211,7 @@ export function busRisk(run, prep, choice = null) {
     const why = { papers: pass ? '' : prep.ticket || kid ? (kid ? '무릎에 앉는 아이' : '표는 있지만 신분을 묻는다') : '표가 없다', look: kid ? '' : wear.has(m.id) ? '' : prep.mend ? '고쳐 입은 옷' : '이쪽 옷이 아니다', speech: hasAccent(m) ? '' : m.stats.calm >= 4 ? '침착하지만 말투는 다르다' : `침착 ${m.stats.calm}` };
     if (kid) speech *= 0.5;
     if (!hasAccent(m) && !kid && run.info?.accent?.includes(m.id)) { speech *= 0.6; if (cover.speech === 'bad') cover.speech = 'part'; }
-    if (!hasAccent(m) && !kid && prep.practice) { speech *= 0.4; if (cover.speech === 'bad') cover.speech = 'part'; else cover.speech = 'ok'; }
+    if (!hasAccent(m) && !kid && prep.practice) { speech *= 0.3; if (cover.speech === 'bad') cover.speech = 'part'; else cover.speech = 'ok'; }
     if (pair && pair.shaky === m) { speech *= 0.6; cover.speech = cover.speech === 'bad' ? 'part' : 'ok'; }
     if (ch === 'sleep') speech *= kid ? 0.2 : 0.4;
     if (ch === 'talk' && acc && m !== acc) speech *= 0.3;

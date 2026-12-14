@@ -10,7 +10,13 @@ export const BASE = { empty: 0.03, cairn: 0.03, bribed: 0.02, dogin: 0.05, one: 
 export const REF = { bank: 0.08, ice: 0.12 };
 export const PATROL = 0.36; // 새 교대 순찰 시간을 모르면 강둑 위험에 더해진다
 export const SAVE = { rope: 0.8, strong: 0.65, none: 0.3 };
-export const RISK_CUT = [0.05, 0.15, 0.3, 0.5];
+// 확인 안 된 가설(관찰이 모자라거나 후보 조건이 여럿)은 틀릴 수 있다 — 계획은 그 몫을 셈에 넣는다(sim 실측: 확인 안 된 빈 초소 가설은 여덟 번에 한 번꼴로 틀렸다).
+// 틀렸을 때의 실제 상태: 빈 초소 → 경비 하나 · 돌탑 → 진짜 순찰 · 개 들인 밤 → 개
+export const HYP_DOUBT = 0.12;
+export const CAIRN_OPEN_DOUBT = 0.06;
+export const DOUBT_ALT = { empty: 'one', cairn: 'patrol', dogin: 'dog' };
+// 보통/위험 경계 0.12: 보통 = 스무~여덟 번에 한 번(v11.1 — 0.15였을 때 '보통' 실측이 문구 범위를 넘었다)
+export const RISK_CUT = [0.05, 0.12, 0.3, 0.5];
 // ▲▲/▲ 기준은 절대값: 그 줄 하나가 한 사람의 가능성을 스무 번에 한 번꼴(0.05) 이상 바꾸면 '크게', 그 아래(백 번에 한 번 이상)는 '약간' — 달마다 같은 줄이 ▲와 ▲▲를 오가지 않게
 export const SIZE_BIG = 0.05;
 export const riskWord = p => p < RISK_CUT[0] ? '낮음' : p < RISK_CUT[1] ? '보통' : p < RISK_CUT[2] ? '위험' : p < RISK_CUT[3] ? '매우 위험' : '절망적';
@@ -18,8 +24,8 @@ export const riskWord = p => p < RISK_CUT[0] ? '낮음' : p < RISK_CUT[1] ? '보
 export function freqWord(p) {
   if (p < 0.04) return '스무 번에 한 번도 안 된다';
   if (p < 0.075) return '열다섯 번에 한 번꼴';
-  if (p < 0.125) return '열 번에 한 번꼴';
-  if (p < 0.175) return '일곱 번에 한 번꼴';
+  if (p < 0.12) return '열 번에 한 번꼴';
+  if (p < 0.175) return '일곱 번에 한 번꼴'; // 0.12~
   if (p < 0.225) return '다섯 번에 한 번꼴';
   if (p < 0.29) return '네 번에 한 번꼴';
   if (p < 0.34) return '세 번에 한 번꼴';
@@ -141,7 +147,13 @@ export function buildFactors(run, d, view = {}) {
   // '같은 조건' ▼는 이 밤과 조건이 똑같은 밤(조건 집합이 같다)을 이 초소에서 본 기록이 있을 때만 — 겹치는 조건 하나로는 붙지 않는다
   const sameRec = ev && ev.recs ? ev.recs.find(r => r.f.slice().sort().join() === night.f.slice().sort().join()) : null;
   const confirm = !!(ev && ev.confirmed && sameRec && ['empty', 'cairn', 'dogin'].includes(st));
-  add({ key: 'bank.base', stage: 'bank', base: BASE[st], ref: REF.bank, t: `강둑 기본: ${stText}${ev && ev.text ? ` (${ev.text})` : ''}`, hyp: stSrc === 'hyp', fact: stSrc === 'fact' });
+  // 틀릴 몫: 확인 안 된 가설(여덟 번에 한 번꼴) · 돌탑인데 순찰이 도는 밤 조건을 아직 모름(열다섯 번에 한 번꼴 — sim 실측)
+  const unconf = stSrc === 'hyp' && ev && !ev.confirmed && DOUBT_ALT[st];
+  const cairnOpen = !unconf && st === 'cairn' && !run.hyp.cairn?.f;
+  const doubt = unconf ? HYP_DOUBT : cairnOpen ? CAIRN_OPEN_DOUBT : 0;
+  const planBase = doubt ? BASE[st] * (1 - doubt) + BASE[DOUBT_ALT[st]] * doubt : BASE[st];
+  const doubtT = unconf ? '아직 확인 안 된 가설 — 여덟 번에 한 번꼴로 틀린다고 셈했다' : cairnOpen ? '돌탑에도 진짜 순찰이 지나가는 밤이 있다 — 그 조건을 몰라 열다섯 번에 한 번꼴로 마주친다고 셈했다' : '';
+  add({ key: 'bank.base', stage: 'bank', base: planBase, ref: REF.bank, t: `강둑 기본: ${stText}${ev && ev.text ? ` (${ev.text})` : ''}${doubt ? ` · ${doubtT}` : ''}`, hyp: stSrc === 'hyp', fact: stSrc === 'fact', doubt });
   if (confirm) add({ key: 'bank.confirm', stage: 'bank', mul: 0.45, t: `관찰로 본 밤과 조건이 똑같다(관찰 #${sameRec.id} · ${night.f.length ? night.f.map(x => FEATURES[x].short).join('·') : '조건 없음'}) — 옆 초소 탐조등이 도는 길까지 안다` });
   if (view.truth) {
     let ts = stateTrue(run, night, p);
@@ -149,7 +161,7 @@ export function buildFactors(run, d, view = {}) {
     if (ts !== st) {
       F.push({ key: 'bank.base', stage: 'bank', base: BASE[ts], ref: REF.bank, cat: 'hidden', t: `그 밤 ${post.name}: ${STATE_LINE[ts]} — 계획은 '${STATE_LINE[st]}'로 셈했다` });
       if (confirm) F.push({ key: 'bank.confirm', stage: 'bank', mul: 1, cat: 'hidden', t: '관찰로 본 밤과 달랐다 — 아는 길이 소용없었다' });
-    }
+    } else if (doubt) F.push({ key: 'bank.base', stage: 'bank', base: BASE[ts], ref: REF.bank, cat: 'hidden', t: `그 밤 ${post.name}: ${STATE_LINE[ts]} — ${unconf ? '확인 안 된 가설이 맞았다' : '순찰은 지나가지 않았다'}(계획은 틀릴 몫까지 셈했다)` });
   }
   if (night.moon) add({ key: 'bank.moon', stage: 'bank', addB: 0.12, t: '보름 — 달이 밝아 둑 위에서 잘 보인다(늘 그렇다)' });
   if (night.f.includes('snow')) add(items.cloth ? { key: 'bank.cloth', stage: 'bank', addB: -0.08, t: `${SNOW_GROUND(run.turn) ? '눈' : '비'} 오는 밤 흰 천을 뒤집어쓴다` } : { key: 'bank.cloth', stage: 'bank', addB: 0, t: '눈·비 오는 밤 — 흰 천이 있으면 덜 보인다(없음)' });

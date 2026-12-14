@@ -75,7 +75,7 @@ export function startCrossing(run, plan) {
   if (svc) { run.people[svc].told = true; setup(run, 'tip', `${PEOPLE[svc].name}에게 ${nightLabel(run.turn, night)} · ${POSTS[p.post].place}${josa(POSTS[p.post].place, '를', '을')} 말했다`); }
   // 계획 화면과 같은 셈의 예상(등급 보정 측정용 — tools/sim.mjs)
   cs.items = { ...snap(run).items };
-  try { const pr = p.method === 'broker' ? planRisk(run, p) : planRisk(run, p); cs.pred = pr ? { level: pr.level, total: pr.total, any: pr.any, sig: pr.sig, state: pr.state, anyLevel: pr.anyLevel, people: pr.people.map(x => ({ id: x.id, f: x.f, level: x.level })) } : null; } catch (e) { cs.pred = null; }
+  try { const pr = p.method === 'broker' ? planRisk(run, p) : planRisk(run, p); cs.pred = pr ? { level: pr.level, total: pr.total, any: pr.any, sig: pr.sig, state: pr.state, hyp: pr.hyp, fact: pr.fact, conf: !!(pr.ev && pr.ev.confirmed), D: pr.stages[0].p, B: pr.stages[1].p, anyLevel: pr.anyLevel, people: pr.people.map(x => ({ id: x.id, f: x.f, level: x.level })) } : null; } catch (e) { cs.pred = null; }
   run.cur.crossing = cs;
   return cs;
 }
@@ -478,6 +478,9 @@ export function planRisk(run, d) {
   if (A.src === 'hyp' && ['empty', 'cairn', 'bribed', 'dogin'].includes(A.state)) {
     const F2 = P.factors.map(f => f.key === 'bank.base' ? { ...f, base: BASE.one } : f.key === 'bank.confirm' ? { ...f, mul: 1 } : f);
     out.ifWrong = riskWord(evalFactors({ ...P.M, F: F2 }).total);
+    // 확인 안 된 가설: 예상(틀릴 몫 포함)과 함께 '가설이 맞다면'도 보여 준다
+    const bb = P.factors.find(f => f.key === 'bank.base');
+    if (bb && bb.doubt) out.ifRight = riskWord(evalFactors({ ...P.M, F: P.factors.map(f => f.key === 'bank.base' ? { ...f, base: BASE[A.state] } : f) }).total);
   }
   if (P.factors.some(f => f.trust)) out.ifTrustWrong = riskWord(evalFactors({ ...P.M, F: P.factors.map(f => f.trust ? (f.patrolF ? { ...f, addB: PATROL * 0.9 } : { ...f, blend: 0.9 }) : f) }).total);
   return out;
