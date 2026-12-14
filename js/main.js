@@ -19,7 +19,8 @@ const fade = document.getElementById('fade');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const img = a => `assets/${a}.jpg`;
 // 엔딩 그림: 무리마다 따로(모두 닿았으면 그 무리 그림, 한 사람만 닿았으면 혼자 선 그림)
-const endArt = (run, arrived) => arrived.length >= 2 ? `end_${run.preset}` : 'city_edge';
+// 무리 그림(아이·노인이 그려져 있다)은 잃은 사람 없이 모두 닿았을 때만 — 아이를 잃은 판에 아이 그림이 나오던 문제
+const endArt = (run, arrived) => arrived.length >= 2 && !run.members.some(m => m.status === 'lost' || m.status === 'stayed') ? `end_${run.preset}` : 'city_edge';
 const G = { run: null, screen: 'title', modal: null, over: null, sel: null, step: null, cs: null, page: 0, tab: 'records', planDraft: null, toast: null, presetSel: 0 };
 window.__g = { G, newRun, alive, endMonth };
 
@@ -271,9 +272,9 @@ function notebookModal() {
   let body = '';
   if (G.tab === 'records') {
     body = run.records.length ? `<table class="rec"><thead><tr><th>#</th><th>밤</th><th>특징</th>${POSTS.map(p => `<th>${p.name}<small>${p.short}</small></th>`).join('')}<th>관찰자</th></tr></thead><tbody>
-      ${run.records.map(r => `<tr><td>${r.id}</td><td>${MONTHS[r.turn].num}월 ${r.day}일</td><td class="chips">${featChips(r)}</td>${POSTS.map(p => { const s = r.posts[p.id]; return `<td class="st st-${s || 'na'}">${s ? stateShort(s) : '<span class="muted">못 봄</span>'}</td>`; }).join('')}<td>${r.confirmed ? `<b class="conf">확인됨</b> 건넌 ${esc(r.byName)}` : `${r.byName} <span class="rel" title="신뢰도">${'●'.repeat(r.rel)}${'○'.repeat(3 - r.rel)}</span>`}</td></tr>`).join('')}
+      ${run.records.map(r => `<tr><td>${r.id}</td><td>${MONTHS[r.turn].num}월 ${r.day}일</td><td class="chips">${featChips(r)}</td>${POSTS.map(p => { const s = r.posts[p.id]; return `<td class="st st-${s || 'na'}">${s ? stateShort(s) : '<span class="muted">못 봄</span>'}${r.ambush === p.id ? '<small class="amb">매복 밤 — 근거에서 뺌</small>' : ''}</td>`; }).join('')}<td>${r.confirmed ? `<b class="conf">확인됨</b> 건넌 ${esc(r.byName)}` : `${r.byName} <span class="rel" title="신뢰도">${'●'.repeat(r.rel)}${'○'.repeat(3 - r.rel)}</span>`}</td></tr>`).join('')}
     </tbody></table>
-    <div class="rec-cards">${run.records.map(r => `<div class="rcard"><div class="rch"><b>#${r.id} · ${MONTHS[r.turn].num}월 ${r.day}일</b><span class="chips">${featChips(r)}</span></div><ul>${POSTS.map(p => { const s = r.posts[p.id]; return `<li><span>${p.name} <small>${p.short}</small></span><b class="st st-${s || 'na'}">${s ? stateShort(s) : '못 봄'}</b></li>`; }).join('')}</ul><p class="rcf">${r.confirmed ? `<b class="conf">확인됨</b> — 건넌 ${esc(r.byName)}가 가까이서 본 것` : `${r.byName} · 신뢰도 <span class="rel">${'●'.repeat(r.rel)}${'○'.repeat(3 - r.rel)}</span> ${REL_WORD[r.rel]}`}</p></div>`).join('')}</div>
+    <div class="rec-cards">${run.records.map(r => `<div class="rcard"><div class="rch"><b>#${r.id} · ${MONTHS[r.turn].num}월 ${r.day}일</b><span class="chips">${featChips(r)}</span></div><ul>${POSTS.map(p => { const s = r.posts[p.id]; return `<li><span>${p.name} <small>${p.short}</small></span><b class="st st-${s || 'na'}">${s ? stateShort(s) : '못 봄'}${r.ambush === p.id ? ' <small class="amb">매복 밤 — 근거에서 뺌</small>' : ''}</b></li>`; }).join('')}</ul><p class="rcf">${r.confirmed ? `<b class="conf">확인됨</b> — 건넌 ${esc(r.byName)}가 가까이서 본 것` : `${r.byName} · 신뢰도 <span class="rel">${'●'.repeat(r.rel)}${'○'.repeat(3 - r.rel)}</span> ${REL_WORD[r.rel]}`}</p></div>`).join('')}</div>
     <p class="fine">신뢰도(관찰자의 눈썰미): ●●● 틀리지 않는다 · ●●○ 가끔(8번에 1번쯤) 틀린다 · ●○○ 자주(4번에 1번쯤) 틀린다. "밤새 움직이지 않음"은 눈썰미가 좋을수록 잘 알아본다.</p>
     ${unseenHtml(run)}`
       : `<p class="empty serif">아직 관찰 기록이 없다. 물안에서 [강가 관찰]을 명령하면 밤 하나의 초소 상태가 여기 쌓인다.</p>${unseenHtml(run)}`;
@@ -357,7 +358,7 @@ function planModal() {
     ${(() => { const lt = d.who.map(id => memberById(run, id)).find(m => m && m.traits.includes('light')); return lt && d.who.length > 1 ? `<p class="fine warn">얼음·물에서 "가장 가벼운 ${J(lt.name, '가', '이')} 먼저"를 고르면 나머지는 덜 위험하지만, ${J(lt.name, '가', '이')} 혼자 시험한다 — ${lt.name}의 위험 ▲▲, 무사해도 마음에 남는다.</p>` : ''; })()}
     <div class="prow gear"><h4>물자</h4><p>${['coat', 'cloth', 'pole', 'rope'].map(k => `<span class="chip ${run.items[k] ? 'on' : 'off'}">${ITEMS[k].name} ${run.items[k] || 0}</span>`).join('')}</p><p class="fine ${farMoney(run).short ? 'warn' : ''}">${esc(farMoney(run).text)}</p></div>
   </div>
-  <footer class="mf">${check.ok && (broker || (d.night != null && d.post != null)) ? '' : `<span class="muted">${!check.ok ? esc(check.why) : '날과 곳을 고르라'}</span>`}
+  <footer class="mf">${check.ok && (broker || (d.night != null && d.post != null)) ? (() => { const pr = broker ? null : planRisk(run, d); return pr ? `<span class="mf-risk">${pr.n > 1 ? `${['', '', '둘', '셋', '넷', '다섯'][pr.n] || pr.n + '명'} 중 누구라도` : '이 계획'}: <em class="lv lv-${lvCls(pr.n > 1 ? pr.anyLevel : pr.level)}">${pr.n > 1 ? pr.anyLevel : pr.level}</em></span>` : ''; })() : `<span class="muted">${!check.ok ? esc(check.why) : '날과 곳을 고르라'}</span>`}
     ${run.plan ? '<button class="btn quiet" data-act="plancancel">계획 취소</button>' : ''}
     <button class="btn primary" data-act="planok" ${check.ok && (broker || (d.night != null && d.post != null)) ? '' : 'disabled'}>이 계획으로</button></footer>`;
 }

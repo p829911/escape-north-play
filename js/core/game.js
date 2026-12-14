@@ -181,7 +181,7 @@ export function watchForecast(run) {
       const market = new Set(act.filter(x => ['work', 'smuggle', 'contact', 'rumor'].includes(x.c)).map(x => x.m.id)).size >= 2;
       if (after.filter(m => ageOf(m) >= 13).length >= 3 && market && !(scat.length && scat.length === act.length)) add(1, '낯선 얼굴 셋 이상 + 장터에 둘 이상');
       const L = run.flags.lodging || 'reed';
-      if (L !== 'reed' && run.turn - (run.flags.lodgingTurn ?? run.turn) >= 3 && here.some(m => m.arrivedTurn !== run.turn) && !(scat.length && scat.length === act.length)) add(1, '같은 숙소 넉 달째');
+      if (L !== 'reed' && run.turn - (run.flags.lodgingTurn ?? run.turn) >= 3 && here.some(m => m.arrivedTurn !== run.turn) && !(scat.length && scat.length === act.length)) add(1, `같은 숙소 ${monthCount(run.turn - (run.flags.lodgingTurn ?? run.turn) + 1)}째`);
       if (L === 'inn' && run.flags.innEnter) add(1, '여관 장부');
     }
     const sure = parts.reduce((s, x) => s + x.d, 0);
@@ -213,6 +213,8 @@ export function fixEscorts(run) {
   for (let k = 0; k < 3; k++) { let ch = false; for (const m of alive(run)) if (m.loc === 'home' && m.cmd === 'move' && needsEscort(m) && !escortFor(run, m)) { m.cmd = null; m.arg = null; out.push(m.name); ch = true; } if (!ch) break; }
   return out;
 }
+// 'N 달' 우리말 셈(넉 달째로 고정돼 다섯 달째에도 넉 달이던 문제)
+export const monthCount = n => `${['', '한', '두', '석', '넉', '다섯', '여섯', '일곱', '여덟'][n] || n} 달`;
 // 월말 보고 줄 순서: 큰 일(사람·수색·누설·건너기·감시 ±2 이상)을 늘 위로 — 밤 수색이 접힌 줄에 숨던 문제
 export function isBigLine(l) { return ['lost', 'grief', 'cross', 'betray', 'decoy'].includes(l.tag) || l.d.some(d => /감시/.test(d.label || '') && Math.abs(d.amt) >= 2) || /수색|들이닥쳤다|불려 갔다/.test(l.text); }
 export function reportOrder(L) { return [...L.filter(isBigLine), ...L.filter(l => !isBigLine(l))]; }
@@ -255,7 +257,7 @@ export function commandsFor(run, m) {
   if (m.traits.includes('carried')) {
     const esc = escortFor(run, m);
     out.push({ id: 'rest', label: '숨기·쉬기', sub: `기력 +${RG.hp}${RG.note} · 사기 +1 · 감시 −1 · ${m.name}는 업혀야 한다 — 혼자 걸어 나가는 일(관찰·소문·접촉·일)은 맡기지 않는다` });
-    if (loc === 'river' && run.watch.river >= SCATTER_MIN) { const c = alive(run).filter(x => x !== m && x.loc === 'river' && x.stats.str >= 4); out.push({ id: 'scatter', label: '업혀서 이웃 마을로 한 달 흩어진다', sub: c.length ? `${c.map(x => x.name).join('·')}${josa(c[c.length - 1].name, '가', '이')} 흩어질 때 업혀 간다(업어 줄 사람이 흩어지지 않으면 대신 숨어 지낸다) · 돈 −1 · 기력 −1` : '업어 줄 사람(체력 4 이상)이 물안에 없다', disabled: !c.length }); }
+    if (loc === 'river' && run.watch.river >= SCATTER_MIN && run.flags.lastScatter !== run.turn - 1) { const c = alive(run).filter(x => x !== m && x.loc === 'river' && x.stats.str >= 4); out.push({ id: 'scatter', label: '업혀서 이웃 마을로 한 달 흩어진다', sub: c.length ? `${c.map(x => x.name).join('·')}${josa(c[c.length - 1].name, '가', '이')} 흩어질 때 업혀 간다(업어 줄 사람이 흩어지지 않으면 대신 숨어 지낸다) · 돈 −1 · 기력 −1` : '업어 줄 사람(체력 4 이상)이 물안에 없다', disabled: !c.length }); }
     if (loc === 'home') out.push({ id: 'move', label: '업혀서 물안으로 이동', sub: esc ? `${J(esc.name, '가', '이')} 업고 간다${esc.loc === 'river' ? '(물안 검문소 앞에서 마중해 업는다)' : ''} · ${run.pass ? '통행증 — 검문소 감시 +0' : '이번 달 도착하는 무리 전체 감시(물안) +1'} · 이동한 달엔 건너기 명단에 들 수 없다` : `업어 줄 사람(체력 4 이상)이 없다 — 그 사람에게 먼저 '물안으로 이동'을 주면 함께 업혀 간다(같은 달에만)`, disabled: !esc });
     return out;
   }
@@ -269,7 +271,7 @@ export function commandsFor(run, m) {
   out.push({ id: 'rest', label: '숨기·쉬기', sub: `기력 +${RG.hp}${RG.note} · 사기 +1 · 감시 −1(숨기·헛간으로 내려가는 감시는 한 달에 −1까지)${small ? ` · ${ageOf(m)}살 아이는 관찰·소문·일을 맡기지 않는다 — 어른 곁에 숨어 지낸다` : ''}` });
   // 감시가 높을 때의 큰 감소 수단(대가가 있다): 입막음(돈) · 흩어지기(한 달 행동 불가)
   if (loc !== 'far' && !child && run.watch[loc] >= HUSH_MIN) out.push({ id: 'hush', label: '입막음 — 돈을 돌린다', sub: `반장·장터 수다쟁이들에게 담배와 지폐를 돌린다 · 돈 −${HUSH_COST} · 감시(${REGIONS[loc].name}) −2 · 한 달에 한 번${run.money < HUSH_COST ? ` — 돈이 모자란다(가진 돈 ${run.money})` : ''}`, disabled: run.money < HUSH_COST });
-  if (loc === 'river' && run.watch.river >= SCATTER_MIN) out.push({ id: 'scatter', label: '이웃 마을로 한 달 흩어진다', sub: `물안을 한 달 떠나 품을 팔며 숨는다 · 이달 다른 명령·건너기 없음 · 돈 −1 · 기력 −1 · 물안에 있는 사람이 모두 흩어지면 감시 −3, 그달은 거처를 아는 사람도 흘릴 것이 없다, 숙소 머문 달 수가 처음부터 · 일부만 흩어지면 감시 −1` });
+  if (loc === 'river' && run.watch.river >= SCATTER_MIN && run.flags.lastScatter !== run.turn - 1) out.push({ id: 'scatter', label: '이웃 마을로 한 달 흩어진다', sub: `물안을 한 달 떠나 품을 팔며 숨는다 · 다음 달엔 다시 흩어질 수 없다 · 이달 다른 명령·건너기 없음 · 돈 −1 · 기력 −1 · 물안에 있는 사람이 모두 흩어지면 감시 −3, 그달은 거처를 아는 사람도 흘릴 것이 없다, 숙소 머문 달 수가 처음부터 · 일부만 흩어지면 감시 −1` });
   if (loc === 'home' && small) { const esc = escortFor(run, m); out.push({ id: 'move', label: '어른 손을 잡고 물안으로 이동', sub: esc ? `${esc.name}의 손을 잡고 간다 · ${run.pass ? '통행증 — 검문소 감시 +0' : '이번 달 도착하는 무리 전체 감시(물안) +1'}` : `${ageOf(m)}살 아이는 혼자 검문소를 지나지 않는다 — 함께 갈 어른에게 먼저 '물안으로 이동'을 준다(같은 달에만)`, disabled: !esc }); }
   else if (loc === 'home') out.push({ id: 'move', label: '물안으로 이동', sub: (run.pass ? '통행증 — 검문소 감시 +0' : '강가 마을로 · 이번 달 도착하는 무리 전체 감시(물안) +1') + ' · 이동한 달엔 건너기 명단에 들 수 없다(다음 달부터) · 물안에 낯선 얼굴(13살 이상) 셋 이상이 머물고 그달 두 사람 이상이 장터에 나가면 감시 +1' });
   return out;
@@ -297,8 +299,9 @@ export function registerLoss(run, lost, where, witnesses = null) {
     const ctx = { present: near.length - 1, witness: !!(witnesses && witnesses.includes(s.id)) };
     let gt = already ? `${J(s.name, '는', '은')} 이제 아무 말도 하지 않았다.` : griefLine(run, s, lost, i, ctx);
     // 같은 문장을 두 사람이 받지 않게(신발 한 짝을 둘이 줍던 문제) — 이미 쓴 문장이면 다른 반응으로
-    const norm = (t, nm) => t.split(nm).join('#');
-    if (run.cur.lines.some(l => l.tag === 'grief' && l.who && norm(l.text, l.who) === norm(gt, s.name))) gt = griefAlt(run, s, lost, i);
+    // 첫 낱말(이름+조사)을 떼고 비교한다 — '석구는'/'미옥은'처럼 조사가 달라 같은 문장을 못 알아보던 문제
+    const norm = t => String(t).replace(/^\S+\s/, '');
+    if (run.cur.lines.some(l => l.tag === 'grief' && norm(l.text) === norm(gt))) gt = griefAlt(run, s, lost, i);
     line(run, { who: s, text: gt, d: [chg(run, 'mor', s === g ? -2 : -1, s)], why: i === 0 ? `${names}${josa(lost[lost.length - 1].name, '는', '은')} 돌아오지 않았다 — ${where}` : '', tag: 'grief' });
   });
   const away = surv.filter(s => s.loc !== lostLoc);
@@ -417,6 +420,7 @@ function resolve(run, m, cmd, arg) {
     run.cur.hush[loc] = true;
     line(run, { who: m, text: loc === 'river' ? `${J(m.name, '가', '이')} 장터 반장과 국숫집 단골들에게 담배와 지폐를 돌렸다. "먼 친척이 잠깐 들른 것뿐이오."` : `${J(m.name, '가', '이')} 인민반 반장 부인과 우물가 사람들에게 담배와 지폐를 돌렸다.`, d: [chg(run, 'money', -HUSH_COST), chg(run, `watch.${loc}`, -2)], why: `입막음 — 돈 ${HUSH_COST}으로 감시 −2(한 달에 한 번) · 받은 사람들은 이제 우리 사정을 짐작한다` });
   } else if (cmd === 'scatter') {
+    run.flags.lastScatter = run.turn; // 두 달 잇따라 흩어질 수는 없다(돌아와 다시 자리를 잡아야 한다 — '모두 흩어지기'가 늘 정답이던 문제)
     run.cur.scatter = run.cur.scatter || [];
     run.cur.scatter.push(m.id);
     line(run, { who: m, text: `${J(m.name, '는', '은')} ${['아랫마을 벽돌 굽는 집', '강 하류 염전 마을', '윗마을 감자 창고'][(run.turn + m.name.length) % 3]}에서 한 달 품을 팔며 숨었다.`, d: [chg(run, 'money', -1), chg(run, 'hp', -1, m)], why: '흩어진 한 달 — 물안 사람들 눈에서 사라진다(감시는 달 끝에 셈한다)' });
@@ -692,7 +696,8 @@ function upkeep(run) {
     // 오래 머문 값: 같은 곳에 석 달이 넘으면 이웃 눈이 쌓인다(헛간은 주인 부담 — 값이 오른다). 숙소를 옮기면 처음부터.
     const stayM = run.turn - (run.flags.lodgingTurn ?? run.turn);
     if (stayM >= 3 && L !== 'reed' && rv.some(m => m.arrivedTurn !== run.turn)) {
-      const tx = { reed: '움막 앞 갈대에 사람 다닌 길이 났다.', oki: '헛간에 넉 달째 — 옥이가 "이웃들이 묻기 시작했어요" 하며 헛간값을 하나 더 받았다.', inn: '여관에 넉 달째 — 주인이 장부를 다시 넘겨 보았다.', ferry: '그물 창고에 넉 달째 — 어부의 이웃들이 창고 불빛을 입에 올린다.' }[L];
+      const cw = monthCount(stayM + 1) + '째';
+      const tx = { reed: '움막 앞 갈대에 사람 다닌 길이 났다.', oki: `헛간에 ${cw} — 옥이가 "이웃들이 묻기 시작했어요" 하며 헛간값을 하나 더 받았다.`, inn: `여관에 ${cw} — 주인이 장부를 다시 넘겨 보았다.`, ferry: `그물 창고에 ${cw} — 어부의 이웃들이 창고 불빛을 입에 올린다.` }[L];
       line(run, { text: tx, d: [chg(run, 'watch.river', 1), L === 'oki' ? chg(run, 'money', -1) : null], why: `같은 곳에 ${stayM + 1}달째 — 석 달이 넘으면 이웃 눈이 쌓인다(달마다 감시 +1${L === 'oki' ? ' · 헛간값 +1' : ''}) · 숙소를 옮기면 처음부터` });
     }
     if (L === 'reed') {

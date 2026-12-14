@@ -243,7 +243,8 @@ export function busRisk(run, prep, choice = null) {
   if (shaky.length) fs.push(factor(`말투가 드러날 수 있다: ${names(shaky)}(침착 낮음)`, 1.3));
   if (choice) {
     const kids = ms.some(kidOf);
-    if (ch === 'sleep') fs.push(factor(kids ? '자는 척 — 아이가 잠든 자리는 손전등이 빨리 지나간다' : '자는 척 — 눈 감은 사람에겐 덜 묻는다', kids ? 0.5 : 0.6));
+    // 자는 척: 아이가 있으면 잘 먹힌다 · 어른만 여럿이 한꺼번에 눈을 감으면 검문원이 깨워서 묻는다(역효과)
+    if (ch === 'sleep') { const ad = ms.filter(m => !kidOf(m)).length; fs.push(kids ? factor('자는 척 — 아이가 잠든 자리는 손전등이 빨리 지나간다', 0.5) : ad >= 2 ? factor(`자는 척 — 어른 ${ad}명이 한꺼번에 눈을 감았다: 검문원이 어깨를 흔들어 깨워 묻는다`, 1.2) : factor('자는 척 — 혼자 눈 감은 사람에겐 덜 묻는다', 0.7)); }
     if (ch === 'talk') fs.push(factor('방언이 안 나오는 사람이 먼저 말을 받았다', 0.5));
     if (ch === 'bribe') fs.push(factor(prep.ticket ? '표 사이에 끼운 지폐 — 표·옷을 덜 보고 말도 덜 시킨다' : '접어 내민 지폐 — 표·옷을 덜 보고 말도 덜 시킨다', 0.4));
     if (ch === 'crutch') fs.push(factor(`${cr?.name || ''}의 목발을 앞세워 '병원 가는 길'이라 했다 — 제복이 덜 묻는다`, 0.6));
@@ -292,7 +293,7 @@ export function choosePrep(run, o = {}) {
 
 export function busOptions(run) {
   const ms = far(run), A = run.after;
-  const o = [{ id: 'sleep', label: '자는 척한다', sub: '말투 검사를 피한다 · 아이가 있으면 더' }, { id: 'still', label: '창밖을 보며 가만히 있는다', sub: '침착한 사람이 많을수록 좋다 · 침착 낮은 사람은 굳는다' }];
+  const o = [{ id: 'sleep', label: '자는 척한다', sub: '아이가 잠든 자리는 덜 본다 · 어른만 여럿이 다 같이 자면 오히려 깨워서 묻는다' }, { id: 'still', label: '창밖을 보며 가만히 있는다', sub: '침착한 사람이 많을수록 좋다 · 침착 낮은 사람은 굳는다' }];
   const acc = ms.find(hasAccent);
   if (acc) o.push({ id: 'talk', label: `${J(acc.name, '가', '이')} 먼저 말을 건다`, sub: '방언이 안 나온다 — 나머지는 고개만 끄덕인다(말투 검사를 막는다)' });
   if (A.bribe) o.push({ id: 'bribe', label: A.ticket ? '접은 지폐를 표 사이에 끼워 내민다' : '접은 지폐를 내민다', sub: '준비해 둔 지폐 2장 — 표·옷을 덜 보고 말도 덜 시킨다' });

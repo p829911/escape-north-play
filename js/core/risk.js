@@ -83,7 +83,7 @@ export function snap(run) {
 const dots = r => '●'.repeat(r) + '○'.repeat(3 - r);
 export function evidence(run, kind, p, f) {
   const recs = run.records.filter(r => {
-    const s = r.posts[p]; if (s == null) return false;
+    const s = r.posts[p]; if (s == null || r.ambush === p) return false;
     if (kind === 'gap') return s === 'empty' && r.f.includes(f);
     if (kind === 'cairn') return s === 'still' && !(f && r.f.includes(f));
     if (kind === 'dogin') return s !== 'dog' && r.f.includes(f);

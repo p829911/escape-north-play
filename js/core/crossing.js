@@ -1,10 +1,10 @@
 // 건너기: 계획 검증 → 비트 4개(출발·강둑·얼음/물·건너편). 비트마다 판정 근거 줄.
 import { POSTS, HAZARD, ICE_WORD, MONTHS, PEOPLE, FEATURES, SNOW_GROUND, clamp, ageOf } from './data.js';
 import { relOf } from './loss.js';
-import { trueState, nightLabel, ruleText, skyOf, KIND_NAME, moonPhase } from './rules.js';
+import { STATE_WORD, trueState, nightLabel, ruleText, skyOf, KIND_NAME, moonPhase } from './rules.js';
 import { crossArt, riverKind } from './art.js';
 import { josa } from './josa.js';
-import { chg, line, alive, at, memberById, J, month, registerLoss } from './game.js';
+import { news, chg, line, alive, at, memberById, J, month, registerLoss } from './game.js';
 import { setup, payoff } from './callbacks.js';
 import { caughtScene } from './loss.js';
 import { leakCheck, knowers, dateWhy, hostOf as LODGING_HOST } from './knowledge.js';
@@ -187,7 +187,7 @@ export function stepCrossing(run, cs, choice = null) {
     const TM = truthModel(run, d, viewOf(cs));
     const ok = rng() >= TM.real.D;
     const wr = snap(run).watch.river;
-    const why = !ok ? (wr > 3 && (party.length <= 3 || rng() < 0.6) ? `골목 끝에 손전등이 지나갔다 — 물안 감시의 눈이 ${wr}이라 순찰이 잦았다` : `${party.length}명이 한꺼번에 움직이자 개가 짖었다`) : '';
+    const why = !ok ? (wr > 3 && (party.length <= 3 || rng() < 0.6) ? `골목 끝에 손전등이 지나갔다 — 물안 감시의 눈이 ${wr}${josa(String(wr), '라', '이라')} 순찰이 잦았다` : `${party.length}명이 한꺼번에 움직이자 개가 짖었다`) : '';
     cs.departWhy = why;
     beat(cs, { id: 'depart', art: art('depart'), title: '출발', text: [`${nightLabel(T, night)}. ${party.map(m => m.name).join(', ')}.`, skyLine(run, night), ok ? '골목은 조용했다. 개도 짖지 않았다.' : `${why}.`], basis: stageBasis(TM, 'depart', ok), ok, tags: { sky: skyOf(night), n: party.length } });
     if (!ok) { cs.pending = { id: 'depart', prompt: why, options: [{ id: 'back', label: '오늘은 돌아선다', sub: '감시 +1 · 강은 그대로다' }, { id: 'go', label: '그래도 간다', sub: '강둑에서 더 위험하다(손전등이 아직 골목에 있다)' }] }; return cs; }
@@ -441,6 +441,8 @@ function finishAbort(run, cs, what, cause, watch) {
 function finish(run, cs) {
   // 쓴 순찰 시간이 맞았는지는 둑에 내려가 보면 안다 — 다음 계획부터 거짓으로 드러난 시간은 고르지 못한다
   { const PT = run.patrol && run.turn >= run.patrol.turn && !['guide', 'broker'].includes(cs.plan.method) && cs.beats.some(b => b.id === 'bank' && !b.warn) ? patrolPick(run, { ...cs.plan, who: [...cs.start] }) : null; if (PT) (run.patrolKnown = run.patrolKnown || {})[PT.pid] = run.people[PT.pid].informant ? 'false' : 'true'; }
+  // 매복이 간 밤: 그 초소를 같은 밤 지켜본 기록은 '불 꺼짐'으로 보였어도 경비가 갈대 속에 숨어 있었다 — 표시하고 가설 근거에서 뺀다
+  if (cs.ambush) for (const r of run.records.filter(x => x.turn === run.turn && x.day === cs.night.day && x.posts[cs.plan.post] != null && !x.ambush)) { r.ambush = cs.plan.post; if (run.cur) news(run, { kind: 'record', id: r.id, text: `관찰 기록 #${r.id}: 그 밤 ${POSTS[cs.plan.post].name}는 ${STATE_WORD[r.posts[cs.plan.post]] || '그렇게 보였지만'} — 매복이 갈대 속에 숨어 있던 밤이다(가설 근거에서 뺀다)` }); }
   cs.done = true;
   cs.pending = null;
   if (cs.svc && !cs.ambush && run.cb.tip && !run.cb.tip.payText) payoff(run, 'tip', `${PEOPLE[cs.svc].name}에게 한 말은 새지 않았다 — 그 밤 둑은 조용했다`);
