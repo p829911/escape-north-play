@@ -1,7 +1,7 @@
 // 건넌 뒤: 두 달 장부 대신 한 장면으로 압축한다 — 도착 → 숨을 곳(사람) 고르기 → 버스 준비(돈 쓰기) → 버스 검문 → 엔딩.
 // 준비한 것(침착·방언·아이·옷·첫차 정보·숨긴 돈)과 선택이 결과를 정한다. 판정 근거는 요인 문장과 단계(퍼센트 없음).
 import { MONTHS, LAST_TURN, PEOPLE, SNOW_GROUND, clamp, isYoung, ageOf } from './data.js';
-import { alive, chg, line, J, knowsInfo } from './game.js';
+import { alive, chg, line, J, knowsInfo, monthCount } from './game.js';
 import { setup, payoff } from './callbacks.js';
 import { factor, basisText, riskWord } from './crossing.js';
 import { josa } from './josa.js';
@@ -28,12 +28,13 @@ export function afterStart(run) {
   // 건넌 뒤 강 저편에서 잃은 사람(남겨 둔 사람이 불려 가는 등): 강가의 '멈춤'이 없었으니 여기서 먼저 멈춘다
   const farLoss = (run.losses || []).filter(l => !/버스|공짜 방|따로 데려가/.test(l.where) && run.crossedTurn != null && l.turn >= run.crossedTurn && !(run.griefChoices || []).some(g => g.turn === l.turn));
   // 나눠 건넌 판: 먼저 건넌 사람들이 지내던 거처를 이어 쓴다(어디에 숨을지 처음처럼 다시 묻지 않는다)
-  if (turns.length > 1 && run.flags.farHide) {
-    const early = ms.filter(m => m.crossedTurn !== turns[turns.length - 1]), late = ms.filter(m => m.crossedTurn === turns[turns.length - 1]);
+  // 건너편에서 이미 한 달 이상 지낸 무리(한꺼번에 건너 기다린 판 포함)도 같은 곳을 이어 쓴다 — '어디에 숨을까'를 처음처럼 다시 묻지 않는다
+  if (run.flags.farHide && turns.length && (turns.length > 1 || turns[0] < run.turn)) {
+    const early = turns.length > 1 ? ms.filter(m => m.crossedTurn !== turns[turns.length - 1]) : ms, late = turns.length > 1 ? ms.filter(m => m.crossedTurn === turns[turns.length - 1]) : [];
     const hn = run.flags.farHide === 'shed' ? '옥수수밭 창고' : run.flags.farHide === 'oki' ? '옥이 언니 집' : '벽돌 공장 뒤 셋째 집';
-    const span = turns[turns.length - 1] - turns[0];
+    const span = Math.max(1, (turns.length > 1 ? turns[turns.length - 1] : run.turn) - turns[0]);
     A.place = run.flags.farHide; A.continued = true;
-    A.beats.push({ id: 'hide', art: 'cx_shed_dark', title: '숨을 곳 — 이어서', text: [`${hn}. ${names(early)}${josa(early[early.length - 1].name, '가', '이')} ${span === 1 ? '한 달' : `${span}달`}을 버틴 곳이다.`, `${names(late)}의 자리는 벌써 깔려 있었다. 옥수숫대를 한 겹 더 깔았다.`], ok: true });
+    A.beats.push({ id: 'hide', art: 'cx_shed_dark', title: '숨을 곳 — 이어서', text: [`${hn}. ${names(early)}${josa(early[early.length - 1].name, '가', '이')} ${span === 1 ? '한 달' : `${monthCount(span)}`}을 버틴 곳이다.`, late.length ? `${names(late)}의 자리는 벌써 깔려 있었다. 옥수숫대를 한 겹 더 깔았다.` : '버스를 탈 때까지 그대로 숨는다. 주인에게 줄 값은 이미 치렀다.'], ok: true });
     A.step = 'prep';
   }
   if (farLoss.length) { const nm = [...new Set(farLoss.flatMap(l => l.names))]; A.grief = { names: nm, who: run.members.find(m => m.name === nm[0]), next: 'arrive', where: 'far' }; A.step = 'grief'; A.beats[0].text.push(`강 저편에서 소식이 왔다. ${nm.join(', ')}${josa(nm[nm.length - 1], '는', '은')} ${farLoss[0].where}.`); }
@@ -190,14 +191,14 @@ export function busRisk(run, prep, choice = null) {
   const ch = choice || 'still';
   let ctx = 1;
   const fs = [];
-  if (pass) fs.push(factor(prep.ticket ? '통행증과 버스표 — 표·신분 검사를 넘긴다' : '통행증 — 표는 차장에게 내리면서 낸다, 표·신분 검사를 넘긴다', 0.3));
+  if (pass) fs.push(factor(prep.ticket ? '통행증과 버스표 — 표·신분 검사를 넘긴다' : run.money > 0 ? '통행증 — 표는 차장에게 내리면서 낸다, 표·신분 검사를 넘긴다' : '통행증 — 표 살 돈은 없었다, 차장이 통행증을 보고 손을 저었다(신분 검사를 넘긴다)', 0.3));
   else if (!prep.ticket) fs.push(factor('버스표가 없다 — 걸어서 다음 정류장, 표 검사에 걸릴 수 있다', 1.5));
   else fs.push(factor(`버스표 ${ms.filter(m => !kidOf(m)).length}장 — 표 검사는 넘긴다(신분은 묻는다)`, 0.8));
   if (A.busTip && prep.practice) { ctx *= 1.3; fs.push(factor('밤새 말투를 연습하느라 첫차(다섯 시 사십 분)를 놓쳤다 — 한낮 버스, 검문이 길다', 1.3)); }
   else if (A.busTip) { ctx *= 0.55; fs.push(factor('붐비는 첫차 — 검문이 짧다', 0.55)); }
   else { ctx *= 1.5; fs.push(factor('버스 시간을 모른다 — 한낮 버스, 검문이 길다(물안·건너편 사람에게 들을 수 있다)', 1.5)); }
   if (run.flags.pathFrom) { const pn = PEOPLE[run.flags.pathFrom].name; if (run.people[run.flags.pathFrom].informant) { ctx *= 1.5; fs.push(factor(`${pn}에게 들은 정류장에 검문이 미리 와 있었다 — 그가 우리 길을 알렸다`, 1.5)); } else { ctx *= 0.3; fs.push(factor(`검문 전 정류장에서 내려 둑길로 돈다 — ${pn}에게 들은 길`, 0.3)); } }
-  { const desc = run.informants.filter(pid => run.people[pid].descPassed != null && run.people[pid].discredited == null); if (desc.length) { ctx *= 2; fs.push(factor('물안에서 흘린 누군가가 우리 인상착의까지 넘겼다 — 검문이 우리를 찾는다(그 밀고자를 역이용해 신용을 꺾었다면 버려졌을 것이다)', 2)); } }
+  { const desc = run.informants.filter(pid => run.people[pid].descPassed != null && run.people[pid].discredited == null); if (desc.length) { ctx *= 2; const discAny = Object.keys(run.people).some(pid => run.people[pid].discredited != null); fs.push(factor(discAny ? '물안에서 흘린 또 다른 누군가(아직 신용을 잃지 않은 밀고자)가 우리 인상착의까지 넘겼다 — 검문이 우리를 찾는다' : '물안에서 흘린 누군가가 우리 인상착의까지 넘겼다 — 검문이 우리를 찾는다(그 밀고자를 역이용해 신용을 꺾었다면 버려졌을 것이다)', 2)); } }
   { const disc = Object.keys(run.people).filter(pid => run.people[pid].discredited != null); if (disc.length) { ctx *= 0.4; fs.push(factor(`${disc.map(pid => PEOPLE[pid].name).join(', ')}의 보고가 헛걸음으로 버려졌다 — 검문 명단에 우리 인상착의가 없다`, 0.4)); } }
   if (prep.work) { ctx *= 1.1; fs.push(factor('하루 일하며 얼굴이 알려졌다', 1.1)); }
   if (A.exposed) { ctx *= 1.4; fs.push(factor('묵은 집 주소가 뜯긴 편지에 적혀 있었다', 1.4)); }
@@ -314,7 +315,8 @@ export function chooseBus(run, id) {
   const fs = R.factors;
   const b = { id: 'bus', art: 'bus_checkpoint', title: '버스 검문', text: [], factors: fs, ok: !caught.length };
   b.text.push({ sleep: '눈을 감았다. 손전등 빛이 눈꺼풀 위를 지나갔다.', still: `창밖만 보았다. ${SNOW_GROUND(T(run)) ? '언 들판이' : T(run) >= 7 ? '물 고인 논이' : '빈 들판이'} 끝없이 지나갔다.`, talk: `제복이 묻자 ${J(ms.find(hasAccent)?.name || '', '가', '이')} 웃으며 대답했다. 나머지는 고개만 끄덕였다.`, bribe: A.ticket ? '표 사이의 지폐가 사라졌다. 제복은 다음 줄로 넘어갔다.' : '내민 지폐가 사라졌다. 제복은 다음 줄로 넘어갔다.', crutch: `${ms.find(m => m.traits.includes('crutch'))?.name || ''}의 목발을 보고 제복이 잠깐 머뭇거렸다. "병원 가는 길이에요." 제복은 고개를 돌렸다.` }[id]);
-  if (run.info?.accent && ms.some(m => run.info.accent.includes(m.id)) && run.cb.accent && !run.cb.accent.payOk) payoff(run, 'accent', caught.length ? '물안에서 익힌 말투도 모두를 지켜 주지는 못했다' : '물안에서 익힌 "네" 한마디로 검문을 넘겼다', !caught.length);
+  if (run.info?.accent && ms.some(m => run.info.accent.includes(m.id)) && run.cb.accent && !run.cb.accent.payOk && id === 'talk') payoff(run, 'accent', caught.length ? '물안에서 익힌 말투도 모두를 지켜 주지는 못했다' : '물안에서 익힌 "네" 한마디로 검문을 넘겼다', !caught.length);
+  else if (run.info?.accent && run.cb.accent && !run.cb.accent.payOk && id !== 'talk') payoff(run, 'accent', `물안에서 익힌 말투는 쓰지 않았다 — 그 검문은 ${({ sleep: '자는 척으로', still: '창밖만 보며', bribe: '지폐로', crutch: '목발 핑계로' })[id] || '다른 수로'} 넘겼다`, null);
   if (A.busTip && run.cb.bus_oki && !run.cb.bus_oki.payOk) payoff(run, 'bus_oki', '옥이가 말한 첫차(다섯 시 사십 분)를 탔다 — 붐벼서 검문이 짧았다', true);
   if (id === 'crutch' && run.cb.together && !run.cb.together.payOk) payoff(run, 'together', '버스에서도 명수의 목발이 무리를 지켰다', true);
   if (A.pass || run.pass) b.text.push('통행증을 본 제복은 표를 다시 보지 않았다.');
@@ -331,7 +333,7 @@ export function chooseBus(run, id) {
     // 원인: 잡힌 사람에게서 막지 못한 검사
     const W = { papers: { bad: '표가 없었다', part: '표는 있었지만 신분을 물었다' }, look: { bad: '옷이 눈에 띄었다', part: '고쳐 입은 옷이 가까이서 티가 났다' }, speech: { bad: '말투가 드러났다', part: '짧은 대답에서 말투가 조금 샜다' } };
     // 고른 전술까지 반영한 실제 몫이 큰 검사부터(말을 안 하는 전술을 골랐으면 말투가 앞에 오지 않는다)
-    const why = caught.map(m => { const x = R.people.find(y => y.m === m); const mx = Math.max(x.comp.papers, x.comp.look, x.comp.speech); const open = ['papers', 'look', 'speech'].filter(k => W[k][x.cover[k]] && x.comp[k] >= mx * 0.35).sort((a2, b2) => x.comp[b2] - x.comp[a2]).map(k => W[k][x.cover[k]] + (k === 'look' && /목발/.test(x.why.look) ? '(목발이 눈에 띄었다)' : '')); return `${m.name}(이 사람 예상 ${x.level}): ${open.join(', ') || '막을 수 있는 건 다 막았다 — 운이 나빴다'}`; });
+    const why = caught.map(m => { const x = R.people.find(y => y.m === m); const mx = Math.max(x.comp.papers, x.comp.look, x.comp.speech); const open = ['papers', 'look', 'speech'].filter(k => W[k][x.cover[k]] && x.comp[k] >= mx * 0.35).sort((a2, b2) => x.comp[b2] - x.comp[a2]).map(k => W[k][x.cover[k]] + (k === 'look' && /목발/.test(x.why.look) ? '(목발이 눈에 띄었다)' : '')); return `${m.name}(고른 행동으로 셈한 이 사람 예상 ${x.level}): ${open.join(', ') || '막을 수 있는 건 다 막았다 — 운이 나빴다'}`; });
     b.cause = `검문에 걸렸다 — ${why.join(' · ')}`;
     A.grief = { who: caught[0], names: caught.map(m => m.name), next: 'done', where: 'bus' };
     line(run, { text: `버스 검문: ${names(caught)} 내려졌다.`, d: [], why: b.cause, tag: 'lost' });

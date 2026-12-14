@@ -1,5 +1,5 @@
 // 밀고자 생성과 인물 단서. 밀고자에게는 풀리지 않는 모순 2개 이상, 무고한 사람에게는 해명되는 의심 하나.
-import { PEOPLE, SUSPECTS, shuffle, pick } from './data.js';
+import { PEOPLE, SUSPECTS, shuffle, pick, ageOf } from './data.js';
 import { josa } from './josa.js';
 
 const J = (w, a, b) => w + josa(w, a, b);
@@ -12,9 +12,9 @@ const HARD = {
   knowsDay: [() => '우리가 언제 고향을 떠났는지 날짜까지 안다. 우리는 말한 적 없다.', () => '"솔골에서 온 지 얼마 안 됐지?" 떠난 날을 정확히 짚었다.', () => '고향 반장 이름을 먼저 꺼냈다. 우리는 고향을 말한 적 없다.'],
   asks: [() => '어느 초소 쪽으로, 며칟날 갈 거냐고 두 번 물었다.', () => '"그믐이 좋아, 장날 뒤가 좋아?" 날짜를 떠보듯 되물었다.', () => '헤어질 때 또 물었다. "그래서, 언제?"'],
   shoes: [() => '새 솜신을 신었다. 어디서 났느냐고 물으니 말을 돌렸다.', () => '손목에 새 시계가 있었다. 이 동네에선 살 수 없는 것이다. 묻자 소매를 내렸다.', () => '쌀 한 자루를 지고 가는 걸 봤다. 다들 배급이 끊겼는데.'],
-  office: [c => `밤늦게 군 사무소 뒷문으로 들어가는 걸 ${c.witness}${josa(c.witness, '가', '이')} 봤다.`, c => `${J(c.witness, '가', '이')} 군 사무소 담 밑에서 그가 제복과 담배를 나눠 피우는 걸 봤다.`, c => `군 사무소 쪽에서 나오다 ${c.witness}${josa(c.witness, '와', '과')} 눈이 마주치자 길을 돌아갔다.`],
+  office: [c => `밤늦게 군 사무소 뒷문으로 들어가는 걸 ${c.witness}${josa(c.witness, '가', '이')} 봤다.`, c => `${J(c.witness, '가', '이')} 군 사무소 담 밑에서 그 사람이 제복과 담배를 나눠 피우는 걸 봤다.`, c => `군 사무소 쪽에서 나오다 ${c.witness}${josa(c.witness, '와', '과')} 눈이 마주치자 길을 돌아갔다.`],
   cheap: { roles: ['broker'], v: [c => `다른 데선 지폐 열 장인데 ${c.price - 3}장만 내라고 한다. 돈은 건너편에서 받겠단다.`, c => `"돈은 나중에 줘." 길값을 먼저 받지 않는 브로커는 처음이다.`] },
-  alibi: [c => `장날 밤 집에 있었다는데, ${c.other} 말로는 그 밤 그를 초소 앞 길에서 봤다고 한다.`, c => `"그 밤엔 아팠어." ${J(c.other, '는', '은')} 그 밤 그가 둑길을 걷는 걸 봤다고 했다.`, c => `지난 그믐에 어디 있었느냐고 묻자 두 번 다른 대답을 했다.`],
+  alibi: [c => `장날 밤 집에 있었다는데, ${c.other} 말로는 그 밤 그 사람을 초소 앞 길에서 봤다고 한다.`, c => `"그 밤엔 아팠어." ${J(c.other, '는', '은')} 그 밤 그 사람이 둑길을 걷는 걸 봤다고 했다.`, c => `지난 그믐에 어디 있었느냐고 묻자 두 번 다른 대답을 했다.`],
 };
 const SOFT = {
   shoes: { text: ['새 신발을 신었다. 이 동네에선 드문 일이다.', '외투 안감이 새것이었다. 이 동네 천이 아니다.'], explain: ['국경 너머 아들이 보내 준 신발이라며 밑창 안쪽 바느질을 보여 줬다. 이 동네 바느질이 아니다.', '강 건너 사는 동생이 보낸 거라며 안감에 수놓은 이름을 보여 줬다.'] },
@@ -75,6 +75,12 @@ export function makePeople(rng, preset, avoid = []) {
   }
   return { people, informants };
 }
+// 그 자리에 아이가 없으면 아이 이야기를 하지 않는다(아이들이 먼저 건넌 뒤 할머니 혼자 만난 어부 등)
+function noKid(run, member, t) {
+  if (!/아이/.test(t)) return t;
+  const kidHere = run.members.some(m => m.status === 'ok' && m.loc === member.loc && ageOf(m) < 13);
+  return kidHere ? t : t.replace('"아이 발 크기를 봐 뒀어."', '"발 크기를 봐 뒀어. 그 신으론 얼음길 못 가."').replace('아이 목도리를', '목도리를');
+}
 const fill = (c, witness) => c.tpl ? c.tpl({ ...c.ctx, witness }) : c.text;
 
 // 만남 한 번: 말주변 4 이상(또는 방언이 안 나온다)이면 단서 둘(한 달에 두 사람을 만나면 한 사람에 하나씩)
@@ -86,7 +92,7 @@ export function meet(run, pid, member, nOverride = null) {
   const got = [];
   for (let i = 0; i < n && p.queue.length; i++) {
     const c = p.queue.shift();
-    const clue = { kind: c.kind, key: c.key, text: fill(c, member.name), turn: run.turn, by: member.name, source: 'meet' };
+    const clue = { kind: c.kind, key: c.key, text: noKid(run, member, fill(c, member.name)), turn: run.turn, by: member.name, source: 'meet' };
     p.clues.push(clue);
     got.push(clue);
   }

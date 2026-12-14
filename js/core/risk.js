@@ -60,7 +60,8 @@ export function snapMonth(run) {
   run.monthStart = { turn: run.turn, watch: { ...run.watch }, items: { ...run.items }, ice: !!run.iceInfo[run.turn], ferryMet: run.people.ferry.met > 0, patrol: run.patrolTold && run.patrolTold.turn < run.turn ? { ...run.patrolTold } : null, claims: (run.patrolAsks || []).filter(a => a.said && a.turn < run.turn).map(a => ({ ...a })), hp: Object.fromEntries(run.members.map(m => [m.id, m.hp])) };
 }
 // 누설 기록으로 밀고자가 아님이 확정된 사람: 조용한 달(흘림 없음)에 '거처를 아는 사람' 목록에 있었다(밀고자는 안 흘리는 달이 없다 — 수첩 규칙)
-export const clearedByLog = (run, pid) => (run.leakLog || []).filter(x => !x.leak && !x.scatter && (x.knew || []).includes(pid)).map(x => x.turn);
+import { clearedByLog, clearedEntries, KIND_WORD } from './ledger.js';
+export { clearedByLog };
 // 계획 화면에서 고를 수 있는 순찰 시간(사람별 마지막 말) — 이달 초까지 들은 것만, 거짓으로 드러난 것은 표시만 하고 고르지 못한다
 export function patrolOptions(run) {
   const by = new Map(); for (const c of snap(run).claims || []) by.set(c.pid, c);
@@ -137,7 +138,7 @@ export function assumedState(run, night, p, method) {
   return { state: 'one', note: `${name} 경비는 모른다 — 평소처럼 경비 하나로 본다`, src: null };
 }
 export const leakExp = (run, pid) => { const pp = run.people[pid]; if (pp.discredited != null) return 0; if (pp.mark === 'trust') return 0; if (pp.mark === 'doubt') return 0.9; if (clearedByLog(run, pid).length) return 0; return 0.25; };
-const trustNote = (run, pid, wrongWord) => { const pp = run.people[pid], cl = clearedByLog(run, pid); return pp.mark === 'trust' ? ` · 내 판단: 믿음(틀렸다면 ${wrongWord})` : pp.mark === 'doubt' ? ' · 내가 의심하는 사람' : cl.length ? ` · 누설 기록: ${cl.map(t => MONTHS[Math.min(t, MONTHS.length - 1)].num + '월').join('·')} 조용한 달에 거처를 알았다 — 밀고자가 아니다` : ' · 믿을 만한지 모른다'; };
+const trustNote = (run, pid, wrongWord) => { const pp = run.people[pid], cl = clearedByLog(run, pid); return pp.mark === 'trust' ? ` · 내 판단: 믿음(틀렸다면 ${wrongWord})` : pp.mark === 'doubt' ? ' · 내가 의심하는 사람' : cl.length ? ` · 누설 기록: ${clearedEntries(run, pid).map(x => MONTHS[Math.min(x.turn, MONTHS.length - 1)].num + '월 ' + KIND_WORD[x.kind || 'here']).join('·')}${josa(KIND_WORD[clearedEntries(run, pid).slice(-1)[0]?.kind || 'here'], '를', '을')} 알았는데 조용했다 — 밀고자가 아니다` : ' · 믿을 만한지 모른다'; };
 
 // ---------- 요인 목록(계획·판정 공통) ----------
 // view: { truth: false } 계획 / { truth: true, choice, push, leaker, decoyed } 판정
@@ -169,15 +170,15 @@ export function buildFactors(run, d, view = {}) {
   const doubt = unconf ? HYP_DOUBT : cairnOpen ? CAIRN_OPEN_DOUBT : 0;
   const planBase = doubt ? BASE[st] * (1 - doubt) + BASE[DOUBT_ALT[st]] * doubt : BASE[st];
   const doubtT = unconf ? '아직 확인 안 된 가설 — 여덟 번에 한 번꼴로 틀린다고 셈했다' : cairnOpen ? '돌탑에도 진짜 순찰이 지나가는 밤이 있다 — 그 조건을 몰라 열다섯 번에 한 번꼴로 마주친다고 셈했다' : '';
-  add({ key: 'bank.base', stage: 'bank', base: planBase, ref: REF.bank, t: `강둑 기본: ${stText}${ev && ev.text ? ` (${ev.text})` : ''}${doubt ? ` · ${doubtT}` : ''}`, hyp: stSrc === 'hyp', fact: stSrc === 'fact', doubt });
+  add({ key: 'bank.base', stage: 'bank', base: planBase, ref: BASE.one, t: `강둑 기본: ${stText}${ev && ev.text ? ` (${ev.text})` : ''}${doubt ? ` · ${doubtT}` : ''}`, hyp: stSrc === 'hyp', fact: stSrc === 'fact', doubt });
   if (confirm) add({ key: 'bank.confirm', stage: 'bank', mul: 0.45, t: `관찰로 본 밤과 조건이 똑같다(관찰 #${sameRec.id} · ${night.f.length ? night.f.map(x => FEATURES[x].short).join('·') : '조건 없음'}) — 옆 초소 탐조등이 도는 길까지 안다` });
   if (view.truth) {
     let ts = stateTrue(run, night, p);
     if (d.method === 'bribe' && p === run.rules.guardPost && !run.people.guard.informant) ts = 'bribed';
     if (ts !== st) {
-      F.push({ key: 'bank.base', stage: 'bank', base: BASE[ts], ref: REF.bank, cat: 'hidden', t: `그 밤 ${post.name}: ${STATE_LINE[ts]} — 계획은 '${STATE_LINE[st]}'로 셈했다` });
+      F.push({ key: 'bank.base', stage: 'bank', base: BASE[ts], ref: BASE.one, cat: 'hidden', t: `그 밤 ${post.name}: ${STATE_LINE[ts]} — 계획은 '${STATE_LINE[st]}'로 셈했다` });
       if (confirm) F.push({ key: 'bank.confirm', stage: 'bank', mul: 1, cat: 'hidden', t: '관찰로 본 밤과 달랐다 — 아는 길이 소용없었다' });
-    } else if (doubt) F.push({ key: 'bank.base', stage: 'bank', base: BASE[ts], ref: REF.bank, cat: 'hidden', t: `그 밤 ${post.name}: ${STATE_LINE[ts]} — ${unconf ? '확인 안 된 가설이 맞았다' : '순찰은 지나가지 않았다'}(계획은 틀릴 몫까지 셈했다)` });
+    } else if (doubt) F.push({ key: 'bank.base', stage: 'bank', base: BASE[ts], ref: BASE.one, cat: 'hidden', t: `그 밤 ${post.name}: ${STATE_LINE[ts]} — ${unconf ? '확인 안 된 가설이 맞았다' : '순찰은 지나가지 않았다'}(계획은 틀릴 몫까지 셈했다)` });
   }
   if (night.moon) add({ key: 'bank.moon', stage: 'bank', addB: 0.12, t: '보름 — 달이 밝아 둑 위에서 잘 보인다(늘 그렇다)' });
   if (night.f.includes('snow')) add(items.cloth ? { key: 'bank.cloth', stage: 'bank', addB: -0.08, t: `${SNOW_GROUND(run.turn) ? '눈' : '비'} 오는 밤 흰 천을 뒤집어쓴다` } : { key: 'bank.cloth', stage: 'bank', addB: 0, t: '눈·비 오는 밤 — 흰 천이 있으면 덜 보인다(없음)' });
@@ -251,7 +252,7 @@ export function buildFactors(run, d, view = {}) {
   if (items.pole) add({ key: 'ice.pole', stage: 'ice', mul: 0.7, t: '장대' });
   // 건너며 고를 것: 계획은 '기어간다/허리끈'으로 셈한다
   const ch = view.truth ? (view.choice || 'crawl') : 'crawl';
-  const chT = { crawl: onIce ? (n > 1 ? '다 같이 엎드려 기어간다(기력 −1)' : '엎드려 기어간다(기력 −1)') : (n > 1 ? '서로 허리끈을 잡고 간다(기력 −1)' : '물살을 비스듬히 받으며 천천히 간다(기력 −1)'), wait: onIce ? '얼음 소리가 멎기를 기다린다' : '물살이 잦기를 기다린다', light: '가장 가벼운 사람이 먼저 길을 낸다' }[ch];
+  const chT = { crawl: onIce ? (n > 1 ? '다 같이 엎드려 기어간다(기력 −1)' : '엎드려 기어간다(기력 −1)') : (n > 1 ? '서로 허리끈을 잡고 간다(기력 −1)' : '물살을 비스듬히 받으며 천천히 간다(기력 −1)'), wait: onIce ? '얼음 소리가 멎기를 기다린다' : '물살이 잦기를 기다린다', light: '가장 가벼운 사람이 앞에서 얼음을 짚는다(뒤에서 허리끈을 잡는다)' }[ch];
   F.push({ key: 'ice.choice', stage: 'ice', mul: ch === 'crawl' ? 0.75 : ch === 'wait' ? 0.9 : 1, cat: 'choice', t: view.truth ? `건너며 고른 것: ${chT}` : `건너며 고를 것: ${chT}로 셈했다(다른 걸 고르면 달라진다)`, choice: ch });
   // 사람마다(그 사람의 몸 — 체력·목발·업힘·기력)
   const hpOf = m => S.hp[m.id] ?? m.hp;
@@ -291,7 +292,8 @@ export function evalFactors(M, skip = new Set(), layer = ['seen', 'choice']) {
   B = Math.max(0.01, B);
   for (const f of fs) if (f.stage === 'bank' && on(f) && f.mul != null) B *= f.mul;
   B = clamp(B, 0.01, 0.9);
-  for (const f of fs) if (f.stage === 'bank' && on(f) && f.blend) B = B + (0.8 - B) * f.blend;
+  // 매복(날을 아는 밀고자)은 언제나 위험을 키운다 — 이미 0.8을 넘는 밤에도 낮추지 않는다(부호 뒤집힘 방지)
+  for (const f of fs) if (f.stage === 'bank' && on(f) && f.blend) B = B + (Math.max(0.8, Math.min(0.9, B + 0.08)) - B) * f.blend;
   B = clamp(B, 0.01, 0.9);
   const ib = fs.find(f => f.stage === 'ice' && f.base != null);
   let H = ib ? (on(ib) ? ib.base : ib.ref) : REF.ice;
@@ -363,6 +365,8 @@ export function truthModel(run, d, view) {
   return { plan, M, real, hidden: extra.filter(f => f.cat === 'hidden'), chosen: extra.filter(f => f.cat === 'choice') };
 }
 const J = (w, a, b) => w + josa(w, a, b);
+// 부호 기준(계획 화면에 그대로 적는다): 이 줄이 없을 때 — 강둑은 '경비 하나(평소)', 날을 아는 사람·물자·선택은 '없을 때'
+export const SIGN_BASIS = '▲▼는 그 줄이 없을 때보다 위험을 키우나 줄이나 — 강둑 기준은 \'경비 하나가 서 있는 평소 밤\', 나머지는 그 요인이 없을 때';
 export const markOf = f => f.dir ? (f.dir > 0 ? (f.size === '크게' ? '▲▲' : '▲') : (f.size === '크게' ? '▼▼' : '▼')) : '·';
 // 크기 꼬리말: 들은 순찰 시간처럼 '알아낸 것인데 남은 위험'인 줄은 '키움'이 아니라 '남은 위험'으로 읽히게
 export const sizeTail = f => !f.dir ? '' : f.patrolF && f.dir > 0 ? `(남은 위험 ${f.size === '크게' ? '큼' : '작음'} — 들은 시간이 맞는지 몰라서 · 모를 때보다는 낮다)` : `(위험 ${f.size} ${f.dir > 0 ? '키움' : '줄임'})`;

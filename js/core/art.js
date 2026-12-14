@@ -142,3 +142,11 @@ export function artProblems(name, ctx) {
   if (ctx.dark && a.lit) out.push(`${name}: 글은 '불 꺼짐'인데 그림은 불이 켜져 있다`);
   return out;
 }
+
+// 엔딩 그림: 그림 속 사람 수가 닿은 사람 수와 같을 때만 사람이 그려진 그림 — 아니면 사람 없는 버스 길(정순네 셋이 닿았는데 혼자 선 남자가 나오던 문제)
+export function endArt(run, arrived) {
+  const n = arrived.length;
+  if (n >= 2 && !run.members.some(m => m.status === 'lost' || m.status === 'stayed')) return `end_${run.preset}`;
+  if (n === 1) return 'city_edge';
+  return 'cx_bus_road';
+}

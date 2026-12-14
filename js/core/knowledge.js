@@ -15,8 +15,10 @@ export const LODGING = {
 };
 export const lodgingName = run => LODGING[run.flags.lodging]?.name || '갈대밭 움막';
 export function lodgingAvail(run) {
+  const long = run.turn - (run.flags.lodgingTurn ?? run.turn) >= 3;
   return Object.values(LODGING).map(L => {
     let ok = true, why = '';
+    if (long && L.id === run.flags.lodging && L.id === 'oki') L = { ...L, sub: L.sub.replace('달마다 돈 1', '달마다 돈 2(석 달 넘게 머물러 값 +1)') };
     if (L.id === 'ferry' && !(run.people.ferry.met > 0)) { ok = false; why = '어부를 한 번 이상 만나야 한다'; }
     if (L.id === 'inn' && run.money < 1 && run.flags.lodging !== 'inn') { ok = false; why = '돈이 없다'; }
     if (L.id === 'oki' && run.money < 1 && run.flags.lodging !== 'oki') { ok = false; why = '돈이 없다'; }
@@ -41,12 +43,23 @@ export function dateWhy(run, pid, plan) {
   const svc = plan ? { broker: run.flags.broker, guide: 'ferry', bribe: 'guard' }[plan.method] : null;
   if (svc && svc === pid) return `${PEOPLE[pid].name}의 길로 건넌다 — 날과 곳을 그가 안다`;
   if (hostOf(run) === pid) return `${J(PEOPLE[pid].name)} ${LODGING[run.flags.lodging].name}에서 우리 준비(말린 옥수수·묶은 짐)를 본다 → 날을 짐작할 수 있다`;
-  const PT = run.monthStart?.turn === run.turn ? run.monthStart.patrol : null;
-  if (plan && PT && PT.pid === pid && run.turn <= PT.turn + 1) return `${J(PEOPLE[pid].name)} 새 순찰 시간을 물어본 사람 — 우리가 곧 건넌다는 걸 짐작한다(물은 다음 달까지)`;
+  const PA = patrolAskers(run);
+  if (plan && PA.has(pid)) return `${J(PEOPLE[pid].name)} ${PA.get(pid) === run.turn ? '이달' : '지난달'} 순찰 시간을 물어 온 사람 — 우리가 곧 건넌다는 걸 짐작한다(물은 달부터 그다음 달까지)`;
   if (plan && run.flags.pathFrom === pid && plan.post === run.flags.pathPost && plan.method !== 'broker') return `${J(PEOPLE[pid].name)} 숨은 길을 알려 준 사람 — 그 길로 가면 그 밤을 짐작한다`;
   return null;
 }
 const J = w => w + josa(w, '는', '은');
+// 순찰 시간을 물은 사람 → 물은 그 달부터 그다음 달까지 '날을 안다'(답을 했든 '모른다'든 — 묻는 것 자체가 곧 건넌다는 뜻).
+// 이달 명령으로 물을 사람도 포함한다(계획 화면은 명령이 풀리기 전에 본다) — 계산·수첩 문장·접촉 시트가 모두 이 함수.
+export function patrolAskers(run) {
+  const out = new Map();
+  for (const a of run.patrolAsks || []) if (a.turn <= run.turn && run.turn - a.turn <= 1) out.set(a.pid, Math.max(out.get(a.pid) ?? -1, a.turn));
+  if (run.patrol && run.turn >= run.patrol.turn - 1) for (const m of run.members || []) {
+    if (m.status !== 'ok' || m.cmd !== 'contact' || !m.arg?.patrol || m.arg.req || m.arg.decoy || m.arg.path) continue;
+    const pid = m.arg.pid; if (pid && run.people[pid] && run.people[pid].offended == null) out.set(pid, run.turn);
+  }
+  return out;
+}
 export const decoyFresh = (run, p) => p.decoy != null && run.turn - p.decoy <= 1;
 
 // 화면용: 지금(또는 이 계획대로라면) 누가 무엇을 아는가
@@ -99,7 +112,7 @@ export function leakPath(run, pid, plan) {
   const svc = plan ? { broker: run.flags.broker, guide: 'ferry', bribe: 'guard' }[plan.method] : null;
   const n = PEOPLE[pid].name;
   if (svc === pid) return `${J(n)} 우리가 부탁한 길의 날과 곳을 군 사무소에 알렸다.`;
-  if (run.monthStart?.patrol?.pid === pid && !(plan && run.flags.pathFrom === pid && plan.post === run.flags.pathPost) && hostOf(run) !== pid && svc !== pid) return `${J(n)} 순찰 시간을 물어 온 우리가 곧 건널 걸 알고, 그 무렵 둑에 경비를 세웠다.`;
+  if (patrolAskers(run).has(pid) && !(plan && run.flags.pathFrom === pid && plan.post === run.flags.pathPost) && hostOf(run) !== pid && svc !== pid) return `${J(n)} 순찰 시간을 물어 온 우리가 곧 건널 걸 알고, 그 무렵 둑에 경비를 세웠다.`;
   if (plan && run.flags.pathFrom === pid && plan.post === run.flags.pathPost && hostOf(run) !== pid && svc !== pid) return `${J(n)} 자기가 알려 준 숨은 길에 경비를 세웠다.`;
   if (pid === 'oki') return `옥이는 헛간에서 말린 옥수수와 묶어 둔 짐을 보고 날을 짐작했다.`;
   if (pid === 'ferry') return `어부는 그물 창고에서 우리가 밤마다 신발을 말리는 걸 보고 날을 짐작했다.`;

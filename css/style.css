@@ -47,8 +47,9 @@ img { display: block; }
 .screen.scroll { overflow-y: auto; }
 .art { position: absolute; inset: 0; background-size: cover; background-position: center; }
 .art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(15,20,28,.2), rgba(15,20,28,.05) 35%, rgba(15,20,28,.7) 75%, var(--ink)); }
-.art.dim { filter: brightness(.55) saturate(.85); position: fixed; }
-.grain { position: fixed; inset: -50%; pointer-events: none; opacity: .05; mix-blend-mode: overlay; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+.art.dim { position: fixed; } /* r8 성능: 전체 화면 그림의 CSS filter(매 페인트 다시 계산) 대신 어둡게 덮는 층 */
+.art.dim::before { content: ''; position: absolute; inset: 0; background: rgba(8,10,14,.45); }
+.grain { position: fixed; inset: 0; pointer-events: none; opacity: .045; background-image: url("../assets/noise_grain.png"); background-size: 160px 160px; } /* r8 성능: SVG feTurbulence+mix-blend(매 렌더 래스터) → 미리 만든 PNG */
 
 /* 버튼 */
 .btn { appearance: none; background: none; border: 0; cursor: pointer; font-family: var(--serif); font-size: 16px; color: var(--text); padding: 10px 2px; min-height: 44px; display: inline-flex; align-items: center; gap: 12px; transition: color .2s ease; text-align: left; }
@@ -86,7 +87,7 @@ img { display: block; }
 .watch.hot i.on { background: var(--danger); }
 
 /* 타이틀 */
-.title .art { filter: brightness(.8); }
+.title .art::before { content: ''; position: absolute; inset: 0; background: rgba(8,10,14,.2); }
 .title-wrap { position: relative; margin: auto 0 0; padding: 0 8vw 10vh; max-width: 760px; }
 .title h1 { font-size: clamp(56px, 9vw, 112px); font-weight: 600; letter-spacing: .08em; margin: 0; color: var(--light); }
 .title .lead { font-size: 19px; line-height: 1.8; color: var(--text); margin: 10px 0 24px; }
@@ -130,10 +131,10 @@ img { display: block; }
 .body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(400px, 1fr); }
 .mapcol { display: flex; flex-direction: column; min-height: 0; padding: 16px; gap: 12px; overflow-y: auto; }
 .map { position: relative; aspect-ratio: 16 / 9; border-radius: 3px; overflow: hidden; flex: none; background: var(--deep); }
-.map-img { position: absolute; inset: 0; background-size: cover; background-position: center; filter: brightness(.82) saturate(.9); }
+.map-img { position: absolute; inset: 0; background-size: cover; background-position: center; } .map-img::before { content: ''; position: absolute; inset: 0; background: rgba(8,10,14,.18); }
 .map::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(15,20,28,.5)); pointer-events: none; }
 .region { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 2; }
-.rlabel { background: rgba(15,20,28,.78); border: 1px solid var(--line); padding: 5px 10px 6px; border-radius: 3px; text-align: center; backdrop-filter: blur(2px); }
+.rlabel { background: rgba(15,20,28,.78); border: 1px solid var(--line); padding: 5px 10px 6px; border-radius: 3px; text-align: center; }
 .rlabel b { display: block; font-size: 15px; color: var(--light); font-weight: 600; }
 .rlabel span { display: block; font-size: 11px; color: var(--muted); line-height: 1.4; }
 .rlabel .wl { margin-top: 3px; white-space: nowrap; }
@@ -278,7 +279,7 @@ img { display: block; }
 /* 보고서(종이) */
 .modal.m-report, .modal.m-deadlast { background: transparent; border: 0; box-shadow: none; width: min(720px, 94vw); }
 .paper { background: var(--paper); color: var(--paper-ink); border-radius: 2px; padding: 26px 30px 20px; box-shadow: 0 30px 80px rgba(0,0,0,.55); position: relative; }
-.paper::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .25; mix-blend-mode: multiply; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.5'/></svg>"); }
+.paper::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .12; background-image: url("../assets/noise_paper.png"); background-size: 200px 200px; }
 .ph { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.5px solid var(--paper-ink); padding-bottom: 6px; margin-bottom: 10px; }
 .ph span { font-size: 22px; font-weight: 600; }
 .ph small { color: var(--paper-mute); }
@@ -307,7 +308,7 @@ img { display: block; }
 .paper .btn { color: var(--paper-ink); }
 .paper .btn small { color: var(--paper-mute); }
 .paper.event { padding-top: 0; overflow: hidden; }
-.evart { height: 220px; margin: 0 -30px 16px; background-size: cover; background-position: center; filter: grayscale(.25) contrast(1.05); }
+.evart { height: 220px; margin: 0 -30px 16px; background-size: cover; background-position: center; }
 .evtext p { margin: 0 0 6px; font-size: 16.5px; line-height: 1.8; }
 .evch { display: flex; flex-direction: column; margin-top: 8px; }
 
@@ -688,3 +689,20 @@ details.mfold.panel { margin-top: .5rem; }
 
 .mf .mf-risk { font-size: 13px; color: var(--muted); margin-right: auto; }
 .mf .mf-risk em.lv { font-style: normal; font-weight: 600; }
+/* r8: 규칙 접기 · 카드 누설 기록 */
+details.rulefold { margin: 4px 0 0; }
+details.rulefold > summary { cursor: pointer; font-size: .85em; opacity: .8; list-style: none; }
+details.rulefold > summary::-webkit-details-marker { display: none; }
+ul.leakrec { list-style: none; padding: 0; margin: 6px 0; font-size: .85em; }
+ul.leakrec li { padding: 2px 0 2px 8px; border-left: 3px solid #999; margin: 2px 0; }
+ul.leakrec li.ok { border-color: #6a8f5a; }
+ul.leakrec li.bad { border-color: #b0483a; }
+ul.leakrec .src { font-weight: 600; margin-right: 6px; opacity: .75; }
+.lines li.t-betray p.why { color: inherit; opacity: .85; }
+.mfold.warnfold > summary { color: #e0a060; font-weight: 600; }
+.mfold > summary { cursor: pointer; }
+.decoyrow small { display: block; margin-top: 4px; }
+.decoyrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.decoyrow > b { flex-basis: 100%; }
+details.pmore { flex-basis: 100%; margin-top: 4px; }
+details.pmore > summary { cursor: pointer; font-size: .9em; opacity: .85; padding: 4px 0; }

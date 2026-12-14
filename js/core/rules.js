@@ -125,8 +125,10 @@ export function reliability(m) { const e = m.stats.eye + (m.traits.includes('bri
 export function postsVisible(m) { return m.stats.eye + (m.traits.includes('bright') ? 1 : 0) >= 3 ? 3 : 2; }
 
 // 관찰 한 건. 사람(m)이 그 달 그 밤을 지켜본다.
-export function observe(rng, rules, turn, nightIdx, night, m, recId) {
-  const vis = postsVisible(m) === 3 ? [0, 1, 2] : shuffle(rng, [0, 1, 2]).slice(0, 2).sort();
+export function observe(rng, rules, turn, nightIdx, night, m, recId, pick2 = null) {
+  // 눈썰미가 낮아 두 초소만 보는 사람: 볼 두 곳을 고를 수 있다(고르지 않으면 아무 데나)
+  let vis = postsVisible(m) === 3 ? [0, 1, 2] : shuffle(rng, [0, 1, 2]).slice(0, 2).sort();
+  if (vis.length === 2 && Array.isArray(pick2) && pick2.length === 2) vis = [...pick2].sort();
   const posts = {};
   const truth = {};
   for (const p of vis) {
