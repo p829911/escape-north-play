@@ -94,13 +94,14 @@ export function factor(t, ratio, stage = null) {
 // 단계: 한 사람이 이 밤 건너지 못할 가능성(출발에서 돌아섬·강둑에서 들킴·얼음/물에서 되돌아옴). sim으로 등급별 실제 실패율을 잰다(tools/sim.mjs 보정표).
 const PAST = { '낮음': '거의 위험하지 않았다', '보통': '조금 위험했다', '위험': '위험했다', '매우 위험': '매우 위험했다', '절망적': '절망적이었다' };
 // ok: 결과(true 무사 / false 걸림 / null 미정). 단계와 결과가 어긋나면 그대로 말한다("낮은 위험이었지만 —").
+export const BASIS_SEP = ' ¦ '; // 근거 줄 구분(줄 안의 ' · '나 괄호와 섞이지 않게)
 export function basisText(factors, p, past = true, ok = null) {
-  const fs = factors.map(f => f.dir ? `${f.dir > 0 ? (f.size === '크게' ? '▲▲' : '▲') : (f.size === '크게' ? '▼▼' : '▼')} ${f.t}(위험 ${f.size} ${f.dir > 0 ? '키움' : '줄임'})` : f.t);
+  const fs = factors.map(f => factorLine(f));
   const w = riskWord(p);
   let tail = past ? `종합: ${PAST[w]}` : `종합: ${w}`;
   if (past && ok === false && (w === '낮음' || w === '보통')) tail = `종합: ${w === '낮음' ? '낮은' : '보통'} 위험이었지만 — 운이 나빴다`;
   if (past && ok === true && (w === '위험' || w === '매우 위험' || w === '절망적')) tail = `종합: ${PAST[w]} — 그래도 넘겼다`;
-  return `${fs.join(' · ')} → ${tail}`;
+  return `${fs.join(BASIS_SEP)} → ${tail}`;
 }
 // 특성이 숫자만이 아니게: 물·얼음 장면에 그 사람의 몸이 보이는 한 줄(목발·업힌 노인·작은 아이)
 function traitBeats(run, party, onIce, hired, cs) {
@@ -115,7 +116,7 @@ function traitBeats(run, party, onIce, hired, cs) {
   const kid = party.find(x => x.traits.includes('child') && !x.traits.includes('carried'));
   if (kid) { const carrierM = ca && !hired ? party.find(x => x !== ca && isStrong(x)) : null; const ad = party.find(x => !x.traits.includes('child') && x !== ca && x !== cr && x !== carrierM); if (ad) out.push(`${J(kid.name, '는', '은')} ${ad.name}의 손을 한 번도 놓지 않았다.`); else if (carrierM) out.push(`${J(kid.name, '는', '은')} ${carrierM.name}의 허리끈을 쥐고 바짝 따라왔다 — 손은 노모를 받치느라 비어 있지 않았다.`.replace('노모', ca.name)); }
   const el = party.find(x => x.traits.includes('elder') && !x.traits.includes('carried'));
-  if (el) out.push(`${J(el.name, '는', '은')} 한 걸음 디딜 때마다 숨을 골랐다. 아무도 재촉하지 않았다.`);
+  if (el) out.push(`${J(el.name, '는', '은')} 한 걸음 디딜 때마다 숨을 골랐다.${party.length > 1 || hired ? ' 아무도 재촉하지 않았다.' : ' 재촉할 사람도, 기다려 줄 사람도 없었다.'}`);
   return out.slice(0, 2);
 }
 function beat(cs, b) { b.basis = b.factors ? (b.warn ? '지금 위험: ' + basisText(b.factors, b.p ?? 0, false) : basisText(b.factors, b.p ?? 0)) : (b.basis || ''); cs.beats.push(b); return b; }
@@ -134,8 +135,10 @@ function skyLine(run, night) {
   return `${moonWord(run, night)}이 구름 사이로 들락거렸다.`;
 }
 // 강 상태 한 줄(얼음/녹는 강/불어난 물/여울물)
-function riverPrompt(turn) {
+function riverPrompt(turn, post = 0) {
   const ice = MONTHS[turn].ice;
+  if (ice === 'soft' && post !== 0) return post === 2 ? '얼음 밑에서 물소리가 난다. 넓은 강 한가운데가 검게 비친다 — 아직 멀다.' : '얼음 밑에서 물소리가 난다. 둔치 앞 얼음이 군데군데 검다.';
+  if (ice === 'wade' && post !== 0) return '여울이 아닌 곳이라 물이 가슴께까지 찬다. 물살이 몸을 민다.';
   return {
     cold: '얼음 없는 찬물이 허벅지까지 찬다. 숨이 멎을 것 같다.',
     slush: '살얼음이 발밑에서 휜다. 금이 가는 소리가 가늘게 번진다.',
@@ -219,7 +222,8 @@ export function stepCrossing(run, cs, choice = null) {
     const lit = ['one', 'two', 'patrol', 'dog', 'dogin'].includes(s);
     const stateText = { empty: `${post.name}에 불이 꺼져 있었다. 아무도 없었다.`, cairn: `${post.name} 둑 위에 경비가 서 있었다. 밤새 움직이지 않았다. 돌탑이었다.`, bribed: `${post.name}의 경비가 등을 돌리고 담배를 피웠다.`, one: `${post.name}에 경비 하나. 탐조등이 천천히 돌았다.`, dogin: `${post.name} 개집이 비어 있었다. 경비도 초소 안 난롯가에 있었다. 탐조등만 가끔 돌았다.`, patrol: `${post.name} 쪽 탐조등이 켜져 있었다. 돌탑 옆으로 순찰 하나가 둑을 걸어왔다. 진짜 사람이었다.`, two: `${post.name}에 경비가 둘이었다. 탐조등이 둘.`, dog: `${post.name}에 경비 하나, 그리고 개가 있었다. 개가 바람 쪽으로 코를 들었다.` }[s] || '둑 위에 사람이 많았다.';
     const slip = onIceB ? '얼음 위에서 미끄러지는 소리가 났다.' : '물가 자갈이 발밑에서 소리를 냈다.';
-    const b = beat(cs, { id: 'bank', art: art('bank', lit ? 'lit' : ''), title: '강둑', text: [stateText, caught ? (darkPost ? `${slip} 옆 초소 탐조등이 이쪽으로 돌았다.` : s === 'dog' ? '개가 짖기 시작했다. 탐조등이 갈대 위에서 멈췄다.' : '탐조등이 갈대 위에서 멈췄다.') : lit ? '빛이 지나간 틈에 갈대를 헤치고 둑을 내려갔다.' : '갈대를 헤치고 둑을 내려갔다.'], basis: stageBasis(TM, 'bank', !caught), ok: !caught, tags: { sky: skyOf(night), lit, dark: s === 'empty', n: party.length } });
+    const onPath = run.flags.pathFrom && run.flags.pathPost === cs.plan.post && cs.plan.method !== 'broker';
+    const b = beat(cs, { id: 'bank', art: art('bank', lit ? 'lit' : ''), title: '강둑', text: [stateText, onPath && !caught ? (lit ? '갈대가 꺾인 데로 들어가 수로를 따라 기었다. 탐조등 빛은 수로 둑에 걸려 머리 위로 넘어갔다 — 들은 그대로였다.' : '갈대가 꺾인 데로 들어가 수로를 따라 둑을 내려갔다.') : caught ? (darkPost ? `${slip} 옆 초소 탐조등이 이쪽으로 돌았다.` : s === 'dog' ? '개가 짖기 시작했다. 탐조등이 갈대 위에서 멈췄다.' : '탐조등이 갈대 위에서 멈췄다.') : lit ? '빛이 지나간 틈에 갈대를 헤치고 둑을 내려갔다.' : '갈대를 헤치고 둑을 내려갔다.'], basis: stageBasis(TM, 'bank', !caught), ok: !caught, tags: { sky: skyOf(night), lit, dark: s === 'empty', n: party.length } });
     if (caught) {
       // 업힌 사람은 업은 사람과 운명을 같이한다(혼자 갈대밭으로 달아날 수 없다)
       const free = party.filter(m => !carrierOf(party, m));
@@ -258,7 +262,7 @@ export function stepCrossing(run, cs, choice = null) {
       if (light && !one) opts.push({ id: 'light', label: `가장 가벼운 ${J(light.name, '가', '이')} 먼저`, sub: `${J(light.name, '가', '이')} 혼자 먼저 ${onIce ? '얼음을 시험한다' : '얕은 데를 찾는다'} — ${light.name}의 위험 ▲▲(혼자 시험한다) · 나머지 ▼ · 예상 ${lvl('light')}` });
       opts.push(onIce ? { id: 'crawl', label: one ? '엎드려 기어 간다' : '다 같이 엎드려 기어 간다', sub: `계획대로 · 덜 위험하다 · 기력 −1 · 예상 ${lvl('crawl')}` } : { id: 'crawl', label: one ? '물살을 비스듬히 받으며 천천히 간다' : '서로 허리끈을 잡고 간다', sub: `계획대로 · 덜 위험하다 · 기력 −1 · 예상 ${lvl('crawl')}` });
       opts.push({ id: 'wait', label: onIce ? '얼음 소리가 멎을 때까지 기다린다' : '물살이 잦을 때까지 기다린다', sub: (guarded ? '조금 덜 위험하다 · 그동안 이 초소 경비의 탐조등이 돌아올 수 있다' : '조금 덜 위험하다 · 오래 머무는 만큼 춥다(기력 −1)') + ` · 예상 ${lvl('wait')}` });
-      cs.pending = { id: 'ice', prompt: riverPrompt(T), options: opts };
+      cs.pending = { id: 'ice', prompt: riverPrompt(T, cs.plan.post), options: opts };
       const ib = beat(cs, { id: 'ice', art: art('ice'), title: onIce ? '얼음' : '물', text: [cs.pending.prompt], ok: true, warn: true, tags: { river: rk, sky: skyOf(night), n: party.length } });
       ib.basis = `지금 ${onIce ? '얼음' : '물'}: ${m0.num}월 ${m0.river} · ${post.short} — ${snap(run).ice || plan.method === 'guide' ? hazWord(hazardTrue(run, plan.post)) : `? 모른다(${snap(run).ferryMet ? '어부를 만났지만 이달 얘기는 듣지 못했다' : '어부를 만나지 않았다'})`}`;
       return cs;
@@ -439,7 +443,9 @@ export function journeyMissed(run) {
   const R = reveal(run);
   const missed = [];
   // 밀고자를 안 만난 건 '놓친 것'이 아니다 — 돌아보기의 '피한 것'으로(journeyAvoided)
-  for (const p of R.people) if (p.id !== 'chief' && !p.informant && !metAny(run, p.id) && PEOPLE[p.id].region === 'river') missed.push({ pid: p.id, text: `${p.name}${josa(p.name, '를', '을')} 한 번도 만나지 않았다 — 밀고자가 아니었다. 만났다면 ${GIFT_HINT[p.id] || '도움을 받았을지도 모른다'}.` });
+  // 같은 걸 다른 데서 이미 얻었으면 '놓친 것'이 아니다(교대 시간을 옥이·순덕에게 들었으면 경비병은 빼고, 얼음 상태를 들었으면 어부는 뺀다)
+  const gotElsewhere = pid => (pid === 'guard' && run.patrolTold && run.patrolTold.pid !== 'guard') || (pid === 'ferry' && Object.keys(run.iceInfo || {}).length > 0) || (pid === 'oki' && run.flags.farHide === 'oki');
+  for (const p of R.people) if (p.id !== 'chief' && !p.informant && !metAny(run, p.id) && PEOPLE[p.id].region === 'river' && !gotElsewhere(p.id)) missed.push({ pid: p.id, text: `${p.name}${josa(p.name, '를', '을')} 한 번도 만나지 않았다 — 밀고자가 아니었다. 만났다면 ${GIFT_HINT[p.id] || '도움을 받았을지도 모른다'}.` });
   if (run.records.length < 3) missed.push({ text: `관찰 기록이 ${run.records.length}건뿐이었다. 같은 밤 특징을 비교하려면 서너 건이 필요하다.` });
   for (const r of R.rules) if (!r.mine) missed.push({ text: `${KIND_NAME[r.kind]} 규칙은 가설로 세우지 않았다: ${r.truth}` });
   return missed;

@@ -22,7 +22,9 @@ export function freqWord(p) {
   if (p < 0.175) return '일곱 번에 한 번꼴';
   if (p < 0.225) return '다섯 번에 한 번꼴';
   if (p < 0.29) return '네 번에 한 번꼴';
-  if (p < 0.4) return '세 번에 한 번꼴';
+  if (p < 0.34) return '세 번에 한 번꼴';
+  if (p < 0.4) return '세 번에 한 번이 조금 넘는다';
+  if (p < 0.47) return '다섯 번에 두 번꼴';
   if (p < 0.6) return '두 번에 한 번꼴';
   return '거의 매번';
 }
@@ -67,12 +69,27 @@ export function evidence(run, kind, p, f) {
     return false;
   });
   const rels = recs.map(r => r.confirmed ? 3 : r.rel);
+  const FN = c => FEATURES[c].short;
   // 돌탑은 '움직이지 않음' 한 번으로는 의심까지 — 서로 다른 조건의 밤 둘 이상에서 봐야 확인(조건 밤과 대조)
-  const conds = new Set(recs.map(r => r.f.slice().sort().join('+')));
-  const confirmed = kind === 'cairn' ? (recs.some(r => r.confirmed) || conds.size >= 2) : (recs.some(r => r.confirmed) || rels.includes(3) || recs.length >= 2);
-  const need = kind === 'cairn' ? '서로 다른 조건의 밤 2건에서 \'움직이지 않음\'이면 확인 — 한 건은 의심까지' : '●●● 관찰 또는 2건이면 확인';
-  const text = recs.length ? `근거: 관찰 ${recs.length}건 ${rels.map(dots).join(' ')}` : '근거: 관찰 없음 — 짐작';
-  return { n: recs.length, rels, confirmed, text, need, recs };
+  if (kind === 'cairn') {
+    const conds = new Set(recs.map(r => r.f.slice().sort().join('+')));
+    const confirmed = recs.some(r => r.confirmed) || conds.size >= 2;
+    const need = '서로 다른 조건의 밤 2건에서 \'움직이지 않음\'이면 확인 — 한 건은 의심까지';
+    const text = recs.length ? `근거: 관찰 ${recs.length}건 ${rels.map(dots).join(' ')}` : '근거: 관찰 없음 — 짐작';
+    return { n: recs.length, rels, confirmed, text, need, recs, cands: [] };
+  }
+  // 빈틈·개(들여놓는 밤): 조건이 여럿 겹친 밤 한 건으로는 어느 조건 때문인지 모른다 — 후보 조건 중 하나.
+  // 다른 조건은 '그 조건만 있고 이 조건은 없는 밤에 이 초소가 평소대로였다'는 기록으로 지워야(교차 확인) 확인이다.
+  const normal = r => kind === 'gap' ? r.posts[p] != null && r.posts[p] !== 'empty' : r.posts[p] === 'dog';
+  const excluded = c => run.records.some(r2 => r2.f.includes(c) && !r2.f.includes(f) && normal(r2) && (r2.confirmed || r2.rel >= 2));
+  let cands = recs.length ? recs.map(r => r.f).reduce((a, b) => a.filter(x => b.includes(x))) : [f];
+  cands = cands.filter(c => c === f || !excluded(c));
+  const reliable = recs.some(r => r.confirmed) || rels.includes(3) || recs.length >= 2;
+  const confirmed = recs.some(r => r.confirmed && r.f.length === 1) || (reliable && cands.length === 1 && cands[0] === f);
+  const others = cands.filter(c => c !== f);
+  const need = others.length ? `후보 조건 ${cands.length}개(${cands.map(FN).join('·')}) 중 하나 — 아직 확인 안 됨. 교차 확인: ${others.map(FN).join('·')}${others.length > 1 ? ' 중 하나만' : '만'} 있는 밤(${FN(f)} 없이)에 이 초소가 평소대로면 ${FN(f)}로 확인` : '●●● 관찰 한 건 또는 관찰 2건이면 확인';
+  const text = recs.length ? `근거: 관찰 ${recs.length}건 ${rels.map(dots).join(' ')}${others.length ? ` · 후보 조건 ${cands.length}개 중 하나` : ''}` : '근거: 관찰 없음 — 짐작';
+  return { n: recs.length, rels, confirmed, text, need, recs, cands };
 }
 
 // 계획 때 보는 이 밤 이 초소(확인된 사실 > 내 가설 > '경비 하나')
@@ -94,6 +111,8 @@ export function assumedState(run, night, p, method) {
   if (h.dog?.p === p) return { state: 'dog', note: `내 가설: ${name}엔 개가 있다${h.dog.f ? '(이 밤은 개를 들여놓는 밤이 아니다)' : ''}`, src: 'hyp' };
   if (h.cairn?.p === p && h.cairn.f && night.f.includes(h.cairn.f)) return { state: 'patrol', note: `내 가설: 이 밤엔 돌탑 초소에도 진짜 순찰이 지나간다`, src: 'hyp' };
   if (h.cairn?.p === p) return { state: 'cairn', note: `내 가설: ${name} 경비는 돌탑${h.cairn.f ? '(이 밤은 순찰 조건이 아니다)' : '(순찰이 도는 밤은 아직 모른다)'}`, src: 'hyp', ev: evidence(run, 'cairn', p, h.cairn.f) };
+  if (h.surge?.p === p && h.surge.f) return { state: 'one', note: `내 가설: ${name} 증원은 ${FEATURES[h.surge.f].short} 밤뿐 — 이 밤엔 경비 하나`, src: 'hyp' };
+  if (h.gap?.p === p && h.gap.f) return { state: 'one', note: `내 가설: ${name}가 비는 건 ${FEATURES[h.gap.f].short} 밤뿐 — 이 밤엔 경비 하나`, src: 'hyp' };
   return { state: 'one', note: `${name} 경비는 모른다 — 평소처럼 경비 하나로 본다`, src: null };
 }
 export const leakExp = (run, pid) => { const pp = run.people[pid]; if (pp.discredited != null) return 0; if (pp.mark === 'trust') return 0; if (pp.mark === 'doubt') return 0.9; return 0.25; };
@@ -119,10 +138,11 @@ export function buildFactors(run, d, view = {}) {
   const A = assumedState(run, night, p, d.method);
   let st = A.state, stText = A.note, stSrc = A.src, ev = A.ev;
   // '관찰로 확인한 밤과 같은 조건'은 이 밤과 같은 조건의 밤을 실제로 본 기록이 있을 때만(돌탑: 조건이 똑같은 밤 · 빈틈·개: 그 조건이 든 밤)
-  const sameSeen = ev && ev.recs ? ev.recs.some(r => st === 'cairn' ? r.f.slice().sort().join() === night.f.slice().sort().join() : true) : !!(ev && ev.confirmed);
-  const confirm = !!(ev && ev.confirmed && sameSeen && ['empty', 'cairn', 'dogin'].includes(st));
+  // '같은 조건' ▼는 이 밤과 조건이 똑같은 밤(조건 집합이 같다)을 이 초소에서 본 기록이 있을 때만 — 겹치는 조건 하나로는 붙지 않는다
+  const sameRec = ev && ev.recs ? ev.recs.find(r => r.f.slice().sort().join() === night.f.slice().sort().join()) : null;
+  const confirm = !!(ev && ev.confirmed && sameRec && ['empty', 'cairn', 'dogin'].includes(st));
   add({ key: 'bank.base', stage: 'bank', base: BASE[st], ref: REF.bank, t: `강둑 기본: ${stText}${ev && ev.text ? ` (${ev.text})` : ''}`, hyp: stSrc === 'hyp', fact: stSrc === 'fact' });
-  if (confirm) add({ key: 'bank.confirm', stage: 'bank', mul: 0.45, t: `관찰로 확인한 밤과 같은 조건 — 옆 초소 탐조등이 도는 길까지 안다` });
+  if (confirm) add({ key: 'bank.confirm', stage: 'bank', mul: 0.45, t: `관찰로 본 밤과 조건이 똑같다(관찰 #${sameRec.id} · ${night.f.length ? night.f.map(x => FEATURES[x].short).join('·') : '조건 없음'}) — 옆 초소 탐조등이 도는 길까지 안다` });
   if (view.truth) {
     let ts = stateTrue(run, night, p);
     if (d.method === 'bribe' && p === run.rules.guardPost && !run.people.guard.informant) ts = 'bribed';
@@ -278,7 +298,8 @@ export function sizeFactors(M) {
   const base = evalFactors(PM, new Set(), L);
   for (const f of planF) {
     const w = evalFactors(PM, new Set([f.key]), L);
-    const delta = base.total - w.total;
+    // 출발·강둑 줄(사람과 무관한 줄)은 그 단계 가능성 차이로 잰다 — 사람을 빼고 넣어도 그 줄의 ▲/▲▲가 바뀌지 않게(고정 기준)
+    const delta = !f.who && f.stage === 'depart' ? base.D - w.D : !f.who && f.stage === 'bank' ? base.B - w.B : base.total - w.total;
     f.delta = delta;
     if (Math.abs(delta) < 0.01) { f.dir = 0; f.small = true; f.size = null; }
     else { f.dir = delta > 0 ? 1 : -1; f.size = Math.abs(delta) >= SIZE_BIG ? '크게' : '약간'; }
@@ -307,9 +328,12 @@ export function truthModel(run, d, view) {
     f.delta = delta;
     if (Math.abs(delta) < 0.01) { f.dir = 0; f.size = null; } else { f.dir = delta > 0 ? 1 : -1; f.size = Math.abs(delta) >= SIZE_BIG ? '크게' : '약간'; }
   }
+  for (const f of extra) if (f.cat === 'choice' && f.key !== 'ice.choice') f.chosen = true;
   return { plan, M, real, hidden: extra.filter(f => f.cat === 'hidden'), chosen: extra.filter(f => f.cat === 'choice') };
 }
 const J = (w, a, b) => w + josa(w, a, b);
 export const markOf = f => f.dir ? (f.dir > 0 ? (f.size === '크게' ? '▲▲' : '▲') : (f.size === '크게' ? '▼▼' : '▼')) : '·';
-export const factorLine = f => `${f.dir ? markOf(f) + ' ' : ''}${f.t}${f.dir ? `(위험 ${f.size} ${f.dir > 0 ? '키움' : '줄임'})` : ''}`;
+// 크기 꼬리말: 들은 순찰 시간처럼 '알아낸 것인데 남은 위험'인 줄은 '키움'이 아니라 '남은 위험'으로 읽히게
+export const sizeTail = f => !f.dir ? '' : f.patrolF && f.dir > 0 ? `(남은 위험 ${f.size === '크게' ? '큼' : '작음'} — 들은 시간이 맞는지 몰라서 · 모를 때보다는 낮다)` : `(위험 ${f.size} ${f.dir > 0 ? '키움' : '줄임'})`;
+export const factorLine = f => `${f.dir ? markOf(f) + ' ' : ''}${f.chosen ? '내 선택: ' : ''}${f.t}${sizeTail(f)}`;
 export { NUMW };

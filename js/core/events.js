@@ -102,9 +102,10 @@ export const EVENTS = {
   firstsnow: {
     light: true, when: run => run.turn >= 1 && run.turn <= 2 && !run.flags.firstsnow && alive(run).some(m => m.loc !== 'far'), w: 2, art: 'cx_depart_dark', title: '첫눈', place: '첫눈 오는 밤', testimony: [5, 17],
     text: () => ['밤새 눈이 왔다. 지붕도 길도 하얗다.', '눈 오는 밤엔 발자국이 남고, 흰 것은 눈에 묻힌다.'],
-    choices: () => [
+    choices: run => [
       { label: '흰 홑이불을 뜯어 둔다', sub: '흰 천 +1', effect: r => { r.flags.firstsnow = true; setup(r, 'gear_cloth', '첫눈 오는 밤 흰 홑이불을 뜯어 흰 천을 만들었다'); line(r, { text: '홑이불 하나가 흰 천 두 장이 됐다.', d: [chg(r, 'item.cloth', 1)], why: '눈 오는 밤 강둑에서 덜 보인다' }); } },
-      { label: '아이들을 일찍 재운다', sub: '기력 +1', effect: r => { r.flags.firstsnow = true; const ks = alive(r).filter(m => m.traits.includes('child') || m.traits.includes('elder')); line(r, { text: '이불을 겹쳐 덮었다. 눈 오는 소리만 들렸다.', d: ks.map(m => chg(r, 'hp', 1, m)), why: '따뜻한 밤' }); } },
+      (() => { const ks0 = alive(run).filter(m => m.loc !== 'far' && (m.traits.includes('child') || m.traits.includes('elder'))); const kids = ks0.filter(m => m.traits.includes('child')); const lab = kids.length ? (ks0.length > kids.length ? '아이와 노인을 일찍 재운다' : kids.length > 1 ? '아이들을 일찍 재운다' : `${J(kids[0].name, '를', '을')} 일찍 재운다`) : ks0.length ? `${J(ks0[0].name, '를', '을')} 일찍 눕힌다` : '일찍 불을 끄고 눕는다';
+      return { label: lab, sub: `기력 +1(${ks0.length ? ks0.map(m => m.name).join('·') : '모두'})`, effect: r => { r.flags.firstsnow = true; let ks = alive(r).filter(m => m.loc !== 'far' && (m.traits.includes('child') || m.traits.includes('elder'))); if (!ks.length) ks = alive(r).filter(m => m.loc !== 'far'); line(r, { text: '이불을 겹쳐 덮었다. 눈 오는 소리만 들렸다.', d: ks.map(m => chg(r, 'hp', 1, m)), why: '따뜻한 밤' }); } }; })(),
     ],
   },
   reunion: {
@@ -127,7 +128,7 @@ export const EVENTS = {
     text: run => { const t = memberById(run, run.flags.homeSearch.target); const others = at(run, 'home').filter(m => m !== t); return [`군 사무소 사람들이 광 뒤까지 뒤졌다. 장독 뚜껑까지 열었다.${others.length ? ` ${listName(others)}${josa(others[others.length - 1].name, '는', '은')} 부엌 구석에 서 있었다.` : ''}`, `"식구들 어디 갔어?" ${J(t.name, '는', '은')} 그 밤 사무소로 불려 갔다.`]; },
     choices: run => { const t = memberById(run, run.flags.homeSearch.target); const pc = s => s >= 4 ? '통할 때가 많다' : s >= 3 ? '반반' : '어렵다'; return [
       { label: '모른다고 버틴다', sub: `${t.name} 침착 ${t.stats.calm} 판정(${pc(t.stats.calm)}) — 버티면 무사히 돌아온다 · 못 버티면 며칠 붙잡혀 기력 −2, 드물게 돌아오지 못한다`, effect: r => homeSearchResult(r, 'calm') },
-      { label: isElder(t) ? '"아들네가 장 보러 물안에 갔다"고 둘러댄다' : '"식구들은 친척 집에 갔다"고 둘러댄다', sub: `${t.name} 말주변 ${t.stats.talk} 판정(${pc(t.stats.talk)}) — 통하면 감시 +1만 · 안 통하면 거짓말이 들통난다(솔골 감시 +2, 기력 −2, 드물게 돌아오지 못한다)`, effect: r => homeSearchResult(r, 'talk') },
+      { label: run.preset === 'jeongsun' && isElder(t) ? '"며느리가 애들 데리고 친정에 갔다"고 둘러댄다' : isElder(t) ? '"아들네가 장 보러 물안에 갔다"고 둘러댄다' : '"식구들은 친척 집에 갔다"고 둘러댄다', sub: `${t.name} 말주변 ${t.stats.talk} 판정(${pc(t.stats.talk)}) — 통하면 감시 +1만 · 안 통하면 거짓말이 들통난다(솔골 감시 +2, 기력 −2, 드물게 돌아오지 못한다)`, effect: r => homeSearchResult(r, 'talk') },
     ]; },
   },
   // 혼자 검문소를 지나는 노인·아이 — 판정과 짧은 장면
@@ -279,7 +280,7 @@ export const EVENTS = {
       return [`${listName(f)}${josa(f[f.length - 1].name, '는', '은')} 창고 틈으로 강 쪽을 보았다.`, `${miss.join(', ')}의 자리가 비어 있다. 아무도 먼저 눕지 않았다.`]; },
     choices: run => { const f = at(run, 'far'); const kidsOnly = f.every(m => isYoung(m)); const big = [...f].sort((a, b) => ageOf(b) - ageOf(a))[0]; return [
       { label: kidsOnly && f.length > 1 ? `${J(big.name, '가', '이')} 엄마 이야기를 해 준다` : (alive(run).filter(m => m.loc !== 'far').length === 1 ? `${alive(run).find(m => m.loc !== 'far').name}의 이름을 불러 본다` : '남은 사람들 이름을 하나씩 불러 본다'), sub: '사기 +1(건너편 모두)', effect: r => { r.flags['splitFar' + r.turn] = true; (r.griefChoices = r.griefChoices || []).push({ turn: r.turn, text: kidsOnly ? `건너편 창고에서 ${big.name}이 동생에게 엄마 이야기를 해 주었다` : '건너편에서 남은 사람들 이름을 하나씩 불러 보았다' }); line(r, { text: kidsOnly ? '엄마가 부르던 노래를 작은 소리로 따라 불렀다.' : '소리 내지 않고 입 모양으로만 불렀다.', d: at(r, 'far').map(m => chg(r, 'mor', 1, m)), why: '나뉜 밤 — 건너편에서' }); } },
-      { label: '밤마다 둑에 나가 강 건너 초소 불빛을 지켜본다', sub: '기력 −1(건너편 모두) · 남은 사람이 건너는 밤, 건너편에서 손전등으로 둑 상황을 알려 준다(강둑 위험 ▼)', effect: r => { r.flags['splitFar' + r.turn] = true; r.flags.signal = { turn: r.turn }; (r.griefChoices = r.griefChoices || []).push({ turn: r.turn, text: '건너편에서 밤마다 강 건너 초소 불빛을 지켜보았다' }); line(r, { text: '초소 불빛이 꺼지고 켜지는 때를 밤마다 손가락으로 셌다.', d: at(r, 'far').map(m => chg(r, 'hp', -1, m)), why: '나뉜 밤 — 건너편에서 · 남은 사람이 건너는 밤, 건너편 둑에서 손전등 신호를 보낸다(강둑 ▼)' }); } },
+      { label: '밤마다 둑에 나가 강 건너 초소 불빛을 지켜본다', sub: `기력 −1(${alive(run).filter(m => m.loc === 'far').length > 1 ? '건너편 모두' : alive(run).find(m => m.loc === 'far')?.name || ''}) · 남은 사람이 건너는 밤, 건너편에서 손전등으로 둑 상황을 알려 준다(강둑 위험 ▼)`, effect: r => { r.flags['splitFar' + r.turn] = true; r.flags.signal = { turn: r.turn }; (r.griefChoices = r.griefChoices || []).push({ turn: r.turn, text: '건너편에서 밤마다 강 건너 초소 불빛을 지켜보았다' }); line(r, { text: '초소 불빛이 꺼지고 켜지는 때를 밤마다 손가락으로 셌다.', d: at(r, 'far').map(m => chg(r, 'hp', -1, m)), why: '나뉜 밤 — 건너편에서 · 남은 사람이 건너는 밤, 건너편 둑에서 손전등 신호를 보낸다(강둑 ▼)' }); } },
     ]; },
   },
   alone_note: {
@@ -417,10 +418,10 @@ export const EVENTS = {
   photo: {
     when: run => run.turn <= 1 && anyAt(run, 'home') && !run.flags.photo, w: 4, art: 'ev_lamp_money', title: '사진 한 장', place: '솔골 · 방 안', testimony: [16, 3],
     text: () => ['장롱 밑에서 사진첩을 꺼냈다. 가져갈 수 있는 건 한 장뿐이다.', '검문에서 사진이 나오면 어디서 왔는지 드러난다.'],
-    choices: () => [
-      { label: '다 같이 찍은 사진 한 장을 솜옷 안감에 꿰맨다', sub: '사기 +1(모두) · 끝에 돌아온다', effect: r => { r.flags.photo = 'kept'; setup(r, 'photo', '다 같이 찍은 사진 한 장을 안감에 꿰맸다'); line(r, { text: '사진 속 얼굴들은 지금보다 둥글었다.', d: alive(r).map(m => chg(r, 'mor', 1, m)), why: '표식: 안감 속 사진' }); } },
-      { label: '아궁이에 태운다', sub: '아무 흔적도 남기지 않는다 · 사기 −1(둘)', effect: r => { r.flags.photo = 'burned'; line(r, { text: '사진이 오그라들며 탔다. 아무도 말하지 않았다.', d: alive(r).slice(0, 2).map(m => chg(r, 'mor', -1, m)), why: '흔적을 지웠다' }); } },
-    ],
+    choices: run => { const fam = alive(run).filter(m => !/이웃/.test(m.role)); const nb = alive(run).filter(m => /이웃/.test(m.role)); const what = run.preset === 'gicheol' ? '형제가 어릴 때 함께 찍은 사진' : '다 같이 찍은 사진'; return [
+      { label: `${what} 한 장을 솜옷 안감에 꿰맨다`, sub: `사기 +1(${fam.length === alive(run).length ? '모두' : fam.map(m => m.name).join('·')}) · 끝에 돌아온다`, effect: r => { r.flags.photo = 'kept'; setup(r, 'photo', `${what} 한 장을 안감에 꿰맸다`); line(r, { text: nb.length ? `사진 속 두 얼굴은 지금보다 둥글었다. ${J(nb[0].name, '는', '은')} 옆에서 들여다보다가 말없이 고개를 돌렸다 — 그 사진에 ${nb[0].name}의 집은 없다.` : '사진 속 얼굴들은 지금보다 둥글었다.', d: fam.map(m => chg(r, 'mor', 1, m)), why: '표식: 안감 속 사진' }); } },
+      { label: '아궁이에 태운다', sub: `아무 흔적도 남기지 않는다 · 사기 −1(${fam.slice(0, 2).map(m => m.name).join('·')})`, effect: r => { r.flags.photo = 'burned'; line(r, { text: '사진이 오그라들며 탔다. 아무도 말하지 않았다.', d: fam.slice(0, 2).map(m => chg(r, 'mor', -1, m)), why: '흔적을 지웠다' }); } },
+    ]; },
   },
   sell_pot: {
     when: run => run.turn <= 1 && anyAt(run, 'home') && !run.flags.sellPot, w: 3, art: 'cx_depart_thaw', title: '가마솥', place: '솔골 · 장마당', testimony: [11],
@@ -469,7 +470,7 @@ export const EVENTS = {
     when: run => anyAt(run, 'river') && ['flood', 'wade'].includes(month(run).ice) && (run.flags.lodging || 'reed') === 'reed' && !run.flags.floodRoof, w: 4, art: 'cx_empty_place', title: '물 찬 움막', place: '물안 · 갈대밭 움막', testimony: [17],
     text: run => [month(run).num === 6 ? '장맛비가 사흘째다. 움막 바닥에 물이 발목까지 찼다.' : '강물이 불어 갈대밭까지 밀려왔다. 움막 바닥이 젖었다.', '짐 보따리가 젖으면 식량부터 상한다.'],
     choices: run => [
-      { label: '짐을 높이 매달고 밤새 물을 퍼낸다', sub: '기력 −1(모두) · 짐은 지킨다', effect: r => { r.flags.floodRoof = true; line(r, { text: '아무도 눕지 못했다. 아침에 짐은 말라 있었다.', d: at(r, 'river').map(m => chg(r, 'hp', -1, m)), why: '몸으로 짐을 지켰다' }); } },
+      { label: '짐을 높이 매달고 밤새 물을 퍼낸다', sub: `기력 −1(${at(run, 'river').length > 1 ? '모두' : at(run, 'river')[0]?.name || ''}) · 짐은 지킨다`, effect: r => { r.flags.floodRoof = true; line(r, { text: at(r, 'river').length > 1 ? '아무도 눕지 못했다. 아침에 짐은 말라 있었다.' : `${J(at(r, 'river')[0].name, '는', '은')} 밤새 혼자 물을 퍼냈다. 아침에 짐은 말라 있었다.`, d: at(r, 'river').map(m => chg(r, 'hp', -1, m)), why: '몸으로 짐을 지켰다' }); } },
       { label: '그대로 둔다', sub: '식량 −2(젖어서 상했다)', effect: r => { r.flags.floodRoof = 'wet'; line(r, { text: '옥수수 가루 자루가 반쯤 물을 먹었다.', d: [chg(r, 'food', -2)], why: '젖은 식량은 오래 못 간다' }); } },
     ],
   },

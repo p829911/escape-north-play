@@ -43,6 +43,9 @@ export const ART = {
   village: { moon: true, lit: false, river: 'none', people: 'vague', snow: true },
   river_night: { moon: false, lit: true, river: 'ice', people: 1, snow: true },
   city_edge: { moon: false, lit: false, river: 'water', people: 1, snow: false },
+  end_jeongsun: { moon: false, lit: false, river: 'none', people: 4, snow: false },
+  end_gicheol: { moon: false, lit: false, river: 'none', people: 3, snow: false },
+  end_seokgu: { moon: false, lit: false, river: 'none', people: 4, snow: false },
   cornfield: { moon: true, lit: false, river: 'none', people: 1, snow: false },
   memorial: { moon: false, lit: false, river: 'none', people: 0, snow: true },
   boy_scene1: { moon: false, lit: true, river: 'ice', people: 1, snow: true },
@@ -76,6 +79,9 @@ export const icy = turn => riverKind(turn) === 'ice';
 
 // 계절에 맞는 사건 그림(눈 그림을 봄·가을에 쓰지 않는다)
 const SEASON_SWAP = { ev_washing_winter: 'ev_washing_spring', cx_bank_empty_dark: 'cx_bank_empty_water', ev_chief_ledger: 'cx_depart_thaw', village: 'cx_depart_thaw', river_night: 'cx_bank_water', memorial: 'cx_retreat', boy_scene1: 'boy_scene2', elder_scene1: 'elder_scene2', mother_scene1: 'mother_scene2' };
+// 본 화면 배경: 11~2월 눈 덮인 지도 · 10월·3월 늦가을/이른 봄(잔설) · 4~6월 눈 없는 초여름 — 계절과 그림 일치
+export const MAP_ART = { map_region: { snow: true }, map_region_spring: { snow: 'any' }, map_region_summer: { snow: false } };
+export const mapArt = t => (t >= 1 && t <= 4 ? 'map_region' : t >= 6 ? 'map_region_summer' : 'map_region_spring');
 const WINTER_SWAP = { ev_washing_spring: 'ev_washing_winter', cx_bank_empty_water: 'cx_bank_empty_dark', crutch_scene1: 'cx_bank_dark', boy_scene2: 'cx_depart_dark', cx_bank_water: 'cx_bank_dark', cx_depart_thaw: 'cx_depart_dark', city_edge: 'cx_far_winter' };
 export function seasonArt(name, turn) {
   const a = ART[name];

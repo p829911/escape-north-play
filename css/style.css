@@ -647,3 +647,31 @@ details.mfold.panel { margin-top: .5rem; }
 .forecast.fc-risk summary, .fc-risk span { color: #f0c09c; }
 .actions { flex-wrap: wrap; }
 @media (max-width: 860px) { .actions .forecast { grid-column: 1 / -1; } }
+
+/* v11: 모바일 알림은 상단 바 안 한 줄 */
+.tnotice { display: none; }
+@media (max-width: 760px) {
+  .tnotice { display: block; order: 4; width: 100%; font-size: 12px; color: var(--muted); padding: 2px 0 0; line-height: 1.4; border-top: 1px solid rgba(255,255,255,.06); }
+  .toast { display: none !important; }
+}
+
+/* v11: 돌아보기 '달마다' — 가로 스크롤 대신 줄바꿈(카드 오른쪽 잘림) */
+.timeline { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-columns: unset; overflow-x: visible; }
+.tm { min-width: 0; overflow-wrap: anywhere; }
+.tm.after-far { border-color: var(--c3); }
+
+/* v11: 소리 버튼이 카드 모서리를 덮지 않게 — 모바일 비본화면은 카드 위에 자리를 비운다 */
+@media (max-width: 760px) {
+  body:not([data-screen="main"]):not([data-screen="title"]) .screen > .wrap,
+  body[data-screen="after"] .screen .wrap, body[data-screen="cross"] .screen .wrap { padding-top: 56px; }
+}
+.rp-fold > summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; }
+
+/* v11: 모바일 건너기·건넌 뒤 장면 — 위쪽 절반이 검게 비던 문제: 그림을 위 절반에 밝게 보이고 글은 그 아래 */
+@media (max-width: 760px) {
+  .screen.cross .art.beat, .screen.after .art.beat { bottom: auto; height: 46vh; background-size: cover; background-position: center 40%; filter: brightness(1.45) contrast(1.05); -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+  .cross.caught .art.beat { filter: grayscale(.35) brightness(1.1); }
+  .screen.cross .beat-card { margin-top: 34vh; }
+}
+
+.paper .chosen { margin: 10px 0 4px; font-size: 14px; color: var(--light); border-left: 2px solid var(--c3); padding-left: 8px; }
