@@ -43,7 +43,7 @@ export const ageOf = m => +((/(\d+)/.exec(m.role || '') || [])[1] || 30);
 export const isYoung = m => m.traits.includes('child') || ageOf(m) <= 15;
 export const isElder = m => m.traits.includes('elder');
 
-// 곳(초소)별 얼음/물 위험 [여울, 둔치, 넓은 얼음]
+// 곳(초소)별 얼음/물 위험 [여울, 둔치, 넓은 강폭]
 export const HAZARD = {
   cold: [0.22, 0.3, 0.42],
   slush: [0.48, 0.42, 0.36],
@@ -67,7 +67,7 @@ export const NEXT_REGION = { home: 'river', river: null, far: null };
 export const POSTS = [
   { id: 0, name: '1초소', place: '버드나무 여울', short: '여울', pos: [30, 21], desc: '강폭이 좁고 얕다. 얼음은 먼저 약해지고, 여름엔 걸어서 건넌다.' },
   { id: 1, name: '2초소', place: '모래 둔치', short: '둔치', pos: [44.5, 19], desc: '모래톱이 넓은 둔치. 강폭은 보통.' },
-  { id: 2, name: '3초소', place: '넓은 얼음', short: '넓은 곳', pos: [84, 42], desc: '강폭이 넓다. 한겨울 얼음이 가장 두껍지만 오래 걸어야 한다.' },
+  { id: 2, name: '3초소', place: '넓은 강폭', short: '넓은 곳', pos: [84, 42], desc: '강폭이 넓다. 한겨울 얼음이 가장 두껍지만 오래 걸어야 하고, 녹으면 물이 깊다.' },
 ];
 
 // ---------- 밤의 특징 ----------
@@ -90,7 +90,7 @@ export const STATS = [
   { id: 'talk', name: '말주변', hint: '사람을 만나면 얻는 단서, 흥정' },
 ];
 export const TRAITS = {
-  light: { name: '가볍다', desc: '얇은 얼음에서 위험이 줄고, "가장 가벼운 사람 먼저"를 할 수 있다.' },
+  light: { name: '가볍다', desc: '얇은 얼음에서 덜 빠진다. "가장 가벼운 사람 먼저"를 할 수 있다 — 대신 그 사람이 혼자 위험을 진다.' },
   crutch: { name: '목발', desc: '얼음·물에서 위험이 크다. 장대가 있으면 상쇄된다.' },
   elder: { name: '노인', desc: '한겨울 추위에 기력이 더 준다.' },
   child: { name: '아이', desc: '감시의 눈을 덜 끈다. 일은 못 한다.' },
@@ -138,7 +138,7 @@ export const PRESETS = [
 // service: 부탁할 수 있는 일. informant 후보는 chief 제외.
 export const PEOPLE = {
   daebok: { id: 'daebok', name: '대복 아저씨', role: '이웃', region: 'home', art: 'c_neighbor',
-    profile: '담 하나 사이 옆집. 아이 셋, 늘 웃는 얼굴.', service: 'hens', serviceName: '닭과 집을 맡긴다', plight: '큰아들이 보위부에 불려 가 있었다. 그는 아들을 돌려받으려 이웃의 이름을 팔았다.' },
+    profile: '담 하나 사이 옆집. 아이 셋, 늘 웃는 얼굴.', service: 'hens', serviceName: '닭과 집을 맡긴다', plight: '큰아들이 경비국에 불려 가 있었다. 그는 아들을 돌려받으려 이웃의 이름을 팔았다.' },
   chief: { id: 'chief', name: '정 반장', role: '반장', region: 'home', art: 'c_chief',
     profile: '장부를 늘 가슴에 끼고 다닌다. 말이 짧고 엄하다.', service: 'pass', serviceName: '통행증을 부탁한다', plight: '' },
   han: { id: 'han', name: '한 사장', role: '브로커', region: 'river', art: 'c_broker_man',
@@ -150,7 +150,7 @@ export const PEOPLE = {
   guard: { id: 'guard', name: '젊은 경비병', role: '경비병', region: 'river', art: 'c_guard',
     profile: '스무 살 남짓. 장터에서 담배를 사며 눈을 피한다.', service: 'bribe', serviceName: '그 밤 등을 돌려 달라고 한다', price: 4, plight: '집에 보낼 쌀이 없었다. 상관이 공을 세우면 휴가를 준다고 했다.' },
   oki: { id: 'oki', name: '옥이', role: '달걀 파는 여자', region: 'river', art: 'c_egg_woman',
-    profile: '장터 끝에서 삶은 달걀을 판다. 언니가 강 건너에 산다고 한다.', service: 'hide', serviceName: '집에 숨겨 달라고 한다', price: 1, plight: '언니에게 보내는 편지가 매번 뜯겨 있었다. 편지를 계속 보내려면 대가가 필요했다.' },
+    profile: '장터 끝에서 삶은 달걀을 판다. 언니가 강 건너에 산다고 한다.', service: 'bus', serviceName: '건너편 버스 사정을 묻는다', price: 0, plight: '언니에게 보내는 편지가 매번 뜯겨 있었다. 편지를 계속 보내려면 대가가 필요했다.' },
 };
 export const SUSPECTS = ['daebok', 'han', 'sunduk', 'ferry', 'guard', 'oki'];
 
@@ -158,7 +158,7 @@ export const SUSPECTS = ['daebok', 'han', 'sunduk', 'ferry', 'guard', 'oki'];
 export const ITEMS = {
   coat: { id: 'coat', name: '솜옷', cost: 2, desc: '한 사람의 한겨울 추위를 막는다', stack: true },
   cloth: { id: 'cloth', name: '흰 천', cost: 1, desc: '눈 오는 밤 강둑에서 덜 보인다' },
-  pole: { id: 'pole', name: '장대', cost: 1, desc: '얼음 판정 위험 ×0.7, 목발의 불리함 상쇄', handFree: 3 },
+  pole: { id: 'pole', name: '장대', cost: 1, desc: '얼음·물에서 덜 위험하다, 목발의 불리함을 없앤다', handFree: 3 },
   rope: { id: 'rope', name: '밧줄', cost: 1, desc: '빠진 사람을 끌어낸다' },
   food: { id: 'food', name: '식량 3', cost: 2, desc: '무리 식량 +3 (한 달에 인원÷2 먹는다)' },
 };

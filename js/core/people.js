@@ -4,34 +4,40 @@ import { josa } from './josa.js';
 
 const J = (w, a, b) => w + josa(w, a, b);
 
-// 단서 문장: ctx = { n: 인원, witness: 우리 구성원 이름, other: 다른 용의자 이름, price }
+// 단서 문장: 키마다 변형 여럿(판마다 다른 문장), 인물별 말투. ctx = { n, witness(만난 사람 — 만날 때 채운다), other, price, pid }
+const V = (rng, arr) => arr[Math.floor(rng() * arr.length)];
 const HARD = {
-  knows: { text: c => `우리가 ${c.n}명이라는 걸 먼저 말했다. 아무에게도 말한 적 없다.` },
-  knowsDay: { text: c => `우리가 언제 고향을 떠났는지 날짜까지 안다. 우리는 말한 적 없다.` },
-  asks: { text: c => '어느 초소 쪽으로, 며칟날 갈 거냐고 두 번 물었다.' },
-  shoes: { text: c => '새 솜신을 신었다. 어디서 났느냐고 물으니 말을 돌렸다.' },
-  office: { text: c => `밤늦게 군 사무소 뒷문으로 들어가는 걸 ${c.witness}${josa(c.witness, '가', '이')} 봤다.` },
-  cheap: { roles: ['broker'], text: c => `다른 데선 지폐 열 장인데 ${c.price - 3}장만 내라고 한다. 돈은 건너편에서 받겠단다.` },
-  alibi: { text: c => `장날 밤 집에 있었다는데, ${c.other} 말로는 그 밤 그를 초소 앞 길에서 봤다고 한다.` },
+  knows: [c => `우리가 ${c.n}명이라는 걸 먼저 말했다. 아무에게도 말한 적 없다.`, c => `"애까지 ${c.n}이지?" 우리가 말한 적 없는 숫자였다.`, c => `우리 식구 수를 손가락으로 세어 보였다. ${c.n}. 누구에게도 말한 적 없다.`],
+  knowsDay: [() => '우리가 언제 고향을 떠났는지 날짜까지 안다. 우리는 말한 적 없다.', () => '"솔골에서 온 지 얼마 안 됐지?" 떠난 날을 정확히 짚었다.', () => '고향 반장 이름을 먼저 꺼냈다. 우리는 고향을 말한 적 없다.'],
+  asks: [() => '어느 초소 쪽으로, 며칟날 갈 거냐고 두 번 물었다.', () => '"그믐이 좋아, 장날 뒤가 좋아?" 날짜를 떠보듯 되물었다.', () => '헤어질 때 또 물었다. "그래서, 언제?"'],
+  shoes: [() => '새 솜신을 신었다. 어디서 났느냐고 물으니 말을 돌렸다.', () => '손목에 새 시계가 있었다. 이 동네에선 살 수 없는 것이다. 묻자 소매를 내렸다.', () => '쌀 한 자루를 지고 가는 걸 봤다. 다들 배급이 끊겼는데.'],
+  office: [c => `밤늦게 군 사무소 뒷문으로 들어가는 걸 ${c.witness}${josa(c.witness, '가', '이')} 봤다.`, c => `${J(c.witness, '가', '이')} 군 사무소 담 밑에서 그가 제복과 담배를 나눠 피우는 걸 봤다.`, c => `군 사무소 쪽에서 나오다 ${c.witness}${josa(c.witness, '와', '과')} 눈이 마주치자 길을 돌아갔다.`],
+  cheap: { roles: ['broker'], v: [c => `다른 데선 지폐 열 장인데 ${c.price - 3}장만 내라고 한다. 돈은 건너편에서 받겠단다.`, c => `"돈은 나중에 줘." 길값을 먼저 받지 않는 브로커는 처음이다.`] },
+  alibi: [c => `장날 밤 집에 있었다는데, ${c.other} 말로는 그 밤 그를 초소 앞 길에서 봤다고 한다.`, c => `"그 밤엔 아팠어." ${J(c.other, '는', '은')} 그 밤 그가 둑길을 걷는 걸 봤다고 했다.`, c => `지난 그믐에 어디 있었느냐고 묻자 두 번 다른 대답을 했다.`],
 };
 const SOFT = {
-  shoes: { text: '새 신발을 신었다. 이 동네에선 드문 일이다.', explain: '국경 너머 아들이 보내 준 신발이라며 밑창 안쪽 바느질을 보여 줬다. 이 동네 바느질이 아니다.' },
-  money: { roles: ['broker', 'guide', 'bribe'], text: '처음 만난 자리에서 값 이야기부터 꺼냈다.', explain: '전에 떼인 적이 있다며 장부를 보여 줬다. 먼저 간 사람들 이름 옆에 작은 동그라미 — "도착".' },
-  kids: { text: '아이들 나이를 꼬치꼬치 물었다.', explain: '작년에 딸을 먼저 보냈다고 했다. 우리 아이와 같은 나이였다.' },
-  office: { text: '군 사무소에 자주 드나든다.', explain: '사무소에 생선과 달걀을 대는 일이라고 했다. 손에서 비린내가 났다.' },
-  quiet: { text: '우리 이야기를 듣고 아무 말도 하지 않았다. 표정을 읽을 수 없다.', explain: '다음에 만났을 때 말없이 솜신 한 켤레를 내밀었다. "아이 발 크기를 봐 뒀어."' },
+  shoes: { text: ['새 신발을 신었다. 이 동네에선 드문 일이다.', '외투 안감이 새것이었다. 이 동네 천이 아니다.'], explain: ['국경 너머 아들이 보내 준 신발이라며 밑창 안쪽 바느질을 보여 줬다. 이 동네 바느질이 아니다.', '강 건너 사는 동생이 보낸 거라며 안감에 수놓은 이름을 보여 줬다.'] },
+  money: { roles: ['broker', 'guide', 'bribe'], text: ['처음 만난 자리에서 값 이야기부터 꺼냈다.', '우리 신발부터 훑어봤다. 돈이 있는지 보는 눈이었다.'], explain: ['전에 떼인 적이 있다며 장부를 보여 줬다. 먼저 간 사람들 이름 옆에 작은 동그라미 — "도착".', '돈을 먼저 받는 이유를 말했다. "작년에 길값 안 주고 도망간 사람이 있었어." 장부의 빈칸을 보여 줬다.'] },
+  kids: { text: ['아이들 나이를 꼬치꼬치 물었다.', '우리 아이 신발 크기를 오래 봤다.'], explain: ['작년에 딸을 먼저 보냈다고 했다. 우리 아이와 같은 나이였다.', '"우리 애도 저만할 때 건넜어." 품에서 낡은 사진을 꺼냈다.'] },
+  office: { text: ['군 사무소에 자주 드나든다.', '경비들과 이름을 부르며 인사하는 사이다.'], explain: ['사무소에 생선과 달걀을 대는 일이라고 했다. 손에서 비린내가 났다.', '"그 사람들한테도 밥은 해 줘야지." 사무소 식당에 반찬을 댄다고 했다.'] },
+  quiet: { text: ['우리 이야기를 듣고 아무 말도 하지 않았다. 표정을 읽을 수 없다.', '우리가 말할 때마다 다른 데를 봤다.'], explain: ['다음에 만났을 때 말없이 솜신 한 켤레를 내밀었다. "아이 발 크기를 봐 뒀어."', '다음에 만났을 때 낮게 말했다. "강 얘긴 밖에서 하지 마. 벽이 얇아."'] },
 };
 const WARM = [
   '헤어질 때 주머니에 언 감자 두 알을 넣어 줬다.',
   '"서두르지 마. 강은 기다려 준다." 그 말뿐이었다.',
   '우리 이름을 묻지 않았다. 묻지 않는 게 예의라는 듯이.',
+  '아이 목도리를 고쳐 매 주고 아무 말 없이 돌아섰다.',
 ];
 
 export function makePeople(rng, preset) {
   const nInf = rng() < 0.3 ? 2 : 1;
   const informants = shuffle(rng, SUSPECTS).slice(0, nInf);
   const people = {};
-  const memberNames = preset.members.filter(m => !m.traits.includes('child')).map(m => m.name);
+  // 무고한 사람의 의심 단서는 서로 다른 키(같은 문장 금지)
+  const softKeys = shuffle(rng, Object.keys(SOFT));
+  const warm = shuffle(rng, WARM);
+  let si = 0, wi = 0;
+  const usedSoft = new Set(), usedHard = new Set();
   for (const id of Object.keys(PEOPLE)) {
     const P = PEOPLE[id];
     const inf = informants.includes(id);
@@ -43,27 +49,33 @@ export function makePeople(rng, preset) {
       const pool = Object.entries(HARD).filter(([, h]) => !h.roles || h.roles.includes(P.service));
       const keys = shuffle(rng, pool.map(([k]) => k)).slice(0, 3);
       const others = SUSPECTS.filter(s => s !== id && !informants.includes(s));
-      const ctx = { n: preset.members.length, witness: pick(rng, memberNames), other: PEOPLE[pick(rng, others)].name, price: P.price || 6 };
-      p.queue = keys.map(k => ({ kind: 'hard', key: k, text: HARD[k].text(ctx) }));
+      const ctx = { n: preset.members.length, other: PEOPLE[pick(rng, others)].name, price: P.price || 6 };
+      // 문장은 만날 때 채운다(목격자 = 그 달 만난 사람)
+      p.queue = keys.map(k => { const arr = Array.isArray(HARD[k]) ? HARD[k] : HARD[k].v; let i = Math.floor(rng() * arr.length); for (let t = 0; t < arr.length && usedHard.has(k + i); t++) i = (i + 1) % arr.length; usedHard.add(k + i); return { kind: 'hard', key: k, tpl: arr[i], ctx }; });
     } else {
-      const pool = Object.entries(SOFT).filter(([, s]) => !s.roles || s.roles.includes(P.service));
-      const [k, s] = pick(rng, pool);
-      p.queue = [{ kind: 'soft', key: k, text: s.text }, { kind: 'explain', key: k, text: s.explain }, { kind: 'warm', key: 'warm', text: pick(rng, WARM) }];
+      const pool = softKeys.filter(k => !SOFT[k].roles || SOFT[k].roles.includes(P.service));
+      const k = pool.find(x => !usedSoft.has(x)) || pool[si++ % pool.length];
+      let vi = Math.floor(rng() * 2);
+      if (usedSoft.has(k + vi)) vi = 1 - vi;
+      usedSoft.add(k); usedSoft.add(k + vi);
+      p.queue = [{ kind: 'soft', key: k, text: SOFT[k].text[vi] }, { kind: 'explain', key: k, text: SOFT[k].explain[vi] }, { kind: 'warm', key: 'warm', text: warm[wi++ % warm.length] }];
     }
     people[id] = p;
   }
   return { people, informants };
 }
+const fill = (c, witness) => c.tpl ? c.tpl({ ...c.ctx, witness }) : c.text;
 
 // 만남 한 번: 말주변 4 이상(또는 방언이 안 나온다)이면 단서 둘(한 달에 두 사람을 만나면 한 사람에 하나씩)
 export function meet(run, pid, member, nOverride = null) {
   const p = run.people[pid];
   const n = nOverride ?? (member.stats.talk >= 4 || member.traits.includes('accent') ? 2 : 1);
   p.met++;
+  p.lastMet = run.turn;
   const got = [];
   for (let i = 0; i < n && p.queue.length; i++) {
     const c = p.queue.shift();
-    const clue = { ...c, turn: run.turn, by: member.name, source: 'meet' };
+    const clue = { kind: c.kind, key: c.key, text: fill(c, member.name), turn: run.turn, by: member.name, source: 'meet' };
     p.clues.push(clue);
     got.push(clue);
   }
@@ -81,7 +93,7 @@ export function rumorClue(run, rng) {
   if (!cands.length) return null;
   const p = pick(rng, cands);
   const c = p.queue.shift();
-  const clue = { ...c, turn: run.turn, by: '소문', source: 'rumor' };
+  const clue = { kind: c.kind, key: c.key, text: fill(c, '장터 사람'), turn: run.turn, by: '소문', source: 'rumor' };
   p.clues.push(clue);
   return { pid: p.id, clue };
 }
@@ -96,6 +108,7 @@ export function verdictFromClues(p) {
 }
 
 export function personName(pid) { return PEOPLE[pid].name; }
+export const clueText = (c, who = '누군가') => fill(c, who);
 export { J };
 
 // 믿을 만한 사람(밀고자가 아님 — 의심이 풀린 뒤)을 다시 만나면 한 번 받는 도움. 안 만나면 얻을 수 없다.

@@ -14,7 +14,7 @@ export const relOf = (run, a, b) => REL[run.preset]?.[a.id]?.[b.id] || b.name;
 const PARENT = ['큰딸', '작은딸', '아들', '손녀', '손자'];
 
 // 남은 사람 한 사람의 반응 한 줄
-export function griefLine(run, s, lost) {
+export function griefLine(run, s, lost, idx = 0) {
   const L = lost[0];
   const rel = relOf(run, s, L);
   const who = lost.length > 1 ? lost.map(m => m.name).join(', ') : L.name;
@@ -23,7 +23,12 @@ export function griefLine(run, s, lost) {
   if (PARENT.includes(rel)) return `${J(s.name, '는', '은')} 소리 내어 울지 않았다. 갈대밭에서 ${L.name}의 신발 한 짝을 주워 품에 넣었다.`;
   if (age <= 17) return `${J(s.name, '는', '은')} 손을 놓친 자리만 보았다. "내가 더 꽉 잡았어야 했어."`;
   if (isElder(s)) return `${J(s.name, '가', '이')} 한참 만에 말했다. "${rel}${josa(rel, '는', '은')} 다른 길로 갔을 거다." 아무도 대답하지 않았다.`;
-  return `${J(s.name, '는', '은')} 둑을 다시 보러 가겠다고 했다. 모두가 말렸다. 그는 밤새 신발 끈을 풀지 않았다.`;
+  const adult = [
+    `${J(s.name, '는', '은')} 둑을 다시 보러 가겠다고 했다. 모두가 말렸다. 밤새 신발 끈을 풀지 않았다.`,
+    `${J(s.name, '는', '은')} ${who}의 몫으로 떠 둔 물그릇을 치우지 못했다.`,
+    `${J(s.name, '는', '은')} 새벽까지 문 쪽을 보고 앉아 있었다. 발소리가 날 때마다 고개를 들었다.`,
+  ];
+  return adult[idx % adult.length];
 }
 
 // 가장 크게 흔들리는 사람: 잃은 사람의 아이·부모·형제 순

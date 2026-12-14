@@ -71,7 +71,7 @@ export const icy = turn => riverKind(turn) === 'ice';
 
 // 계절에 맞는 사건 그림(눈 그림을 봄·가을에 쓰지 않는다)
 const SEASON_SWAP = { ev_chief_ledger: 'cx_depart_thaw', village: 'cx_depart_thaw', river_night: 'cx_bank_water', memorial: 'cx_retreat', boy_scene1: 'boy_scene2', elder_scene1: 'elder_scene2', mother_scene1: 'mother_scene2' };
-const WINTER_SWAP = { crutch_scene1: 'cx_bank_dark', boy_scene2: 'cx_depart_dark', cx_bank_water: 'cx_bank_dark', cx_depart_thaw: 'cx_depart_dark', city_edge: 'cx_far_winter' };
+const WINTER_SWAP = { cx_bank_empty_water: 'cx_bank_empty_dark', crutch_scene1: 'cx_bank_dark', boy_scene2: 'cx_depart_dark', cx_bank_water: 'cx_bank_dark', cx_depart_thaw: 'cx_depart_dark', city_edge: 'cx_far_winter' };
 export function seasonArt(name, turn) {
   const a = ART[name];
   if (a && a.snow === true && !SNOW_GROUND(turn) && SEASON_SWAP[name]) return SEASON_SWAP[name];

@@ -571,3 +571,35 @@ table.cover th { color: var(--muted); font-weight: 500; }
 .after .sg.tgl:not(.on) { background: rgba(30,38,50,.92); }
 .wear-row .chip.tg { background: rgba(15,20,28,.8); color: var(--text); }
 .after .beat-card .wear-row b { text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+
+/* ---------- v7: 숙소·계획을 아는 사람·멈춤·접기 ---------- */
+.lodging, .knowbox { border: 1px solid var(--line); border-radius: 3px; padding: 10px 14px; font-size: 13.5px; color: var(--muted); margin-bottom: 10px; }
+.lodging b.serif, .knowbox b.serif { color: var(--text); font-size: 14px; font-weight: 600; }
+.lodge-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; margin-top: 8px; }
+.lg { text-align: left; background: var(--ink); border: 1px solid var(--line2); border-radius: 3px; padding: 7px 9px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.lg b { color: var(--text); font-size: 13.5px; font-weight: 500; }
+.lg span { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.lg.on { border-color: var(--light); background: rgba(242,230,200,.07); }
+.lg:disabled { opacity: .45; cursor: default; }
+.knowbox p { margin: 5px 0; line-height: 1.5; }
+.knowbox .kk { display: inline-block; min-width: 12.5em; color: var(--text); }
+.knowbox em.kn { font-style: normal; color: var(--light); }
+.knowbox em.kn.doubt { color: #e3a08f; }
+.knowbox em.warnk { border-bottom: 1px dashed var(--danger); }
+.fine.warn, p.warn { color: #e3b38f; }
+.onboard { background: rgba(194,122,74,.12); border-left: 3px solid var(--accent); padding: 8px 12px; font-size: 14px; color: var(--text); margin: 8px 0; }
+.riskbox li.leak { color: #f0b5a6; }
+.legend-fold summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 8px; list-style: none; }
+.legend-fold summary::-webkit-details-marker { display: none; }
+.legend-fold summary::before { content: '＋ '; }
+.legend-fold[open] summary::before { content: '－ '; }
+.losses.marks p { color: var(--muted); }
+.popt .btn small { display: block; font-size: 11.5px; color: var(--muted); }
+@media (min-width: 861px) { .legend-fold.side-fold { display: block; } }
+@media (max-width: 860px) {
+  .desk-only { display: none; }
+  .hyp select { display: block; width: 100%; margin: 4px 0; white-space: normal; }
+  .hyp p { line-height: 1.6; }
+  .lodging, .knowbox { margin: 0 10px 10px; order: 3; }
+  .knowbox .kk { display: block; }
+}

@@ -22,6 +22,10 @@ export const CALLBACKS = {
   gift_ferry: { name: '어부의 물때' },
   gift_guard: { name: '경비병의 교대 시간' },
   gift_oki: { name: '옥이 언니의 주소' },
+  light_first: { name: '먼저 보낸 아이' },
+  empty_seat: { name: '비워 둔 자리' },
+  kin: { name: '"물안 친척"' },
+  bus_oki: { name: '첫차 시간' },
 };
 
 export function setup(run, id, text) {
