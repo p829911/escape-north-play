@@ -32,6 +32,16 @@ export const MONTHS = [
   { num: 6, season: '장마', ice: 'wade', cold: false, wage: 0, river: '비 오는 밤이 잦다', note: '장마가 시작됐다' },
 ];
 export const LAST_TURN = MONTHS.length - 1; // 6월이 마지막 달
+// 강 상태를 그림·문장에 쓰는 세 갈래: 얼음 위 / 녹는 강(유빙·여울물) / 불어난 물
+export const RIVER_KIND = { cold: 'water', slush: 'ice', thick: 'ice', soft: 'ice', floe: 'thaw', flood: 'flood', wade: 'water' };
+export const SNOW_GROUND = t => [1, 2, 3, 4].includes(t); // 11~2월은 땅에 눈
+export const RIVER_GUIDE = '강은 12~1월에 가장 단단하다 · 2월엔 여울부터 약해지고 · 3월 해빙(유빙) · 4월부터 물이 불어난다 · 5~6월 여울은 걸어서 건널 만하다';
+export const DEADLINE = '6월이 끝나면 여정도 끝난다';
+export const monthsLeft = t => Math.max(0, LAST_TURN - t + 1); // 이번 달 포함
+// 나이(역할 문자열의 숫자). 15살 이하는 '아이' 몫으로 센다(솜옷 순서·낯선 어른 수).
+export const ageOf = m => +((/(\d+)/.exec(m.role || '') || [])[1] || 30);
+export const isYoung = m => m.traits.includes('child') || ageOf(m) <= 15;
+export const isElder = m => m.traits.includes('elder');
 
 // 곳(초소)별 얼음/물 위험 [여울, 둔치, 넓은 얼음]
 export const HAZARD = {
@@ -56,7 +66,7 @@ export const NEXT_REGION = { home: 'river', river: null, far: null };
 // ---------- 초소(곳) ----------
 export const POSTS = [
   { id: 0, name: '1초소', place: '버드나무 여울', short: '여울', pos: [30, 21], desc: '강폭이 좁고 얕다. 얼음은 먼저 약해지고, 여름엔 걸어서 건넌다.' },
-  { id: 1, name: '2초소', place: '돌탑 둔치', short: '둔치', pos: [44.5, 19], desc: '둑 위에 돌탑이 여럿. 강폭은 보통.' },
+  { id: 1, name: '2초소', place: '모래 둔치', short: '둔치', pos: [44.5, 19], desc: '모래톱이 넓은 둔치. 강폭은 보통.' },
   { id: 2, name: '3초소', place: '넓은 얼음', short: '넓은 곳', pos: [84, 42], desc: '강폭이 넓다. 한겨울 얼음이 가장 두껍지만 오래 걸어야 한다.' },
 ];
 

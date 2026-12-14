@@ -375,6 +375,41 @@ img { display: block; }
 .wall-list span { color: var(--text); }
 .wall-list em { color: var(--muted); font-family: var(--serif); }
 
+/* v6: 기한·계절·예상 위험 */
+.deadline { font-size: 13px; color: var(--muted); border: 1px solid var(--line2); border-radius: 2px; padding: 2px 8px; white-space: nowrap; }
+.deadline.near { color: var(--light); border-color: rgba(242,230,200,.4); }
+.deadline.last { color: #ffd9c4; border-color: var(--danger); background: rgba(181,87,74,.2); }
+.deadline-note { font-size: 13.5px; color: var(--muted); line-height: 1.6; max-width: 640px; margin: 0 0 18px; }
+.choose-head .deadline-note { margin: 6px 0 0; }
+.lastwarn { margin: 8px 0 0; padding: 6px 10px; border-left: 2px solid var(--danger); background: rgba(181,87,74,.14); color: #f0c8b8; font-size: 14px; }
+.lastwarn.soft { border-left-color: var(--accent); background: rgba(194,122,74,.1); color: var(--light); }
+.season-strip { list-style: none; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; margin: 10px 0 0; padding: 0; }
+.season-strip li { text-align: center; font-size: 11px; line-height: 1.3; padding: 4px 0; border-radius: 2px; background: rgba(15,20,28,.35); color: var(--faint); border-top: 2px solid transparent; }
+.season-strip li b { display: block; font-weight: 500; color: var(--muted); font-size: 12px; }
+.season-strip li.ice-thick, .season-strip li.ice-soft { border-top-color: #b9cbe2; }
+.season-strip li.ice-flood, .season-strip li.ice-floe, .season-strip li.ice-slush { border-top-color: var(--accent); }
+.season-strip li.past { opacity: .45; }
+.season-strip li.now { background: rgba(242,230,200,.14); color: var(--light); }
+.season-strip li.now b { color: var(--light); }
+.river-guide { font-size: 12.5px; }
+.lv { font-style: normal; font-size: 12px; padding: 1px 6px; border-radius: 2px; align-self: flex-start; margin-top: 3px; }
+.lv-lo { background: rgba(159,180,162,.2); color: #cfe0d1; }
+.lv-mid { background: rgba(242,230,200,.14); color: var(--light); }
+.lv-hi { background: rgba(194,122,74,.22); color: #f0c09c; }
+.lv-xhi { background: rgba(181,87,74,.35); color: #ffd0c4; }
+.riskbox { margin: 10px 0 2px; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 3px; background: rgba(15,20,28,.4); }
+.riskbox h4 { margin: 0 0 6px; font-size: 14px; color: var(--text); }
+.riskbox h4 b { font-family: var(--serif); font-size: 17px; }
+.riskbox.lv-xhi { border-color: var(--danger); }
+.riskbox.lv-hi { border-color: rgba(194,122,74,.6); }
+.riskbox ul { margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+.riskbox li { padding: 2px 0; }
+.riskbox li.up { color: #f0c09c; }
+.riskbox li.down { color: #cfe0d1; }
+.riskbox li small { color: var(--muted); }
+.mh em { font-style: normal; color: var(--light); }
+.mh em.warnx { color: #ffd0c4; }
+
 /* 모바일 */
 @media (max-width: 860px) {
   body { font-size: 14.5px; }

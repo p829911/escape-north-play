@@ -1,5 +1,5 @@
 // 턴·명령·해결·로그. DOM 없음. 모든 수치 변화는 이유 한 줄과 함께 보고서(run.cur)에 남는다.
-import { mulberry32, pick, shuffle, clamp, MONTHS, LAST_TURN, REGIONS, POSTS, FEATURES, PRESETS, PEOPLE, ITEMS, TRAITS } from './data.js';
+import { mulberry32, pick, shuffle, clamp, MONTHS, LAST_TURN, REGIONS, POSTS, FEATURES, PRESETS, PEOPLE, ITEMS, TRAITS, isYoung, isElder, ageOf } from './data.js';
 import { makeRules, makeNights, observe, informativeNight, ruleHint, nightLabel, trueState, STATE_WORD } from './rules.js';
 import { makePeople, meet, rumorClue } from './people.js';
 import { setup, payoff } from './callbacks.js';
@@ -24,7 +24,8 @@ export function newRun(presetId, seed = (Math.random() * 1e9) | 0) {
     plan: null, crossings: [], crossedTurn: null, end: null, recSeq: 1, hinted: {}, seenEvents: [], pass: false,
     stats: { observes: 0, contacts: 0, commands: 0 },
   };
-  for (let t = 0; t <= LAST_TURN; t++) run.nights.push(makeNights(rng, t, rules));
+  run.moonBase = rng() * 29.53;
+  for (let t = 0; t <= LAST_TURN; t++) run.nights.push(makeNights(rng, t, rules, run.moonBase));
   run.cur = newReport(run);
   return run;
 }
@@ -41,12 +42,13 @@ export const monthName = t => `${MONTHS[Math.min(t, LAST_TURN)].num}월`;
 const LABEL = { money: '돈', food: '식량', trust: '신뢰' };
 export function chg(run, key, amt, who = null) {
   if (!amt) return null;
-  let label;
-  if (key === 'money') { run.money = Math.max(0, run.money + amt); label = '돈'; }
-  else if (key === 'food') { run.food = Math.max(0, run.food + amt); label = '식량'; }
-  else if (key === 'trust') { run.trust = clamp(run.trust + amt, 0, 5); label = '신뢰'; }
-  else if (key.startsWith('watch.')) { const r = key.slice(6); run.watch[r] = clamp(run.watch[r] + amt, 0, 10); label = `감시의 눈(${REGIONS[r].name})`; }
-  else if (key.startsWith('item.')) { const i = key.slice(5); run.items[i] = Math.max(0, (run.items[i] || 0) + amt); label = ITEMS[i].name; }
+  let label, b;
+  // 실제로 바뀐 만큼만 적는다(이미 0인 감시에 −1을 찍지 않는다)
+  if (key === 'money') { b = run.money; run.money = Math.max(0, run.money + amt); amt = run.money - b; label = '돈'; }
+  else if (key === 'food') { b = run.food; run.food = Math.max(0, run.food + amt); amt = run.food - b; label = '식량'; }
+  else if (key === 'trust') { b = run.trust; run.trust = clamp(run.trust + amt, 0, 5); amt = run.trust - b; label = '신뢰'; }
+  else if (key.startsWith('watch.')) { const r = key.slice(6); b = run.watch[r]; run.watch[r] = clamp(run.watch[r] + amt, 0, 10); amt = run.watch[r] - b; label = `감시의 눈(${REGIONS[r].name})`; }
+  else if (key.startsWith('item.')) { const i = key.slice(5); b = run.items[i] || 0; run.items[i] = Math.max(0, b + amt); amt = run.items[i] - b; label = ITEMS[i].name; }
   else if (key === 'hp' || key === 'mor') {
     const m = who; if (!m) return null;
     const before = m[key];
@@ -54,6 +56,7 @@ export function chg(run, key, amt, who = null) {
     amt = m[key] - before; if (!amt) return null;
     label = `${m.name} ${key === 'hp' ? '기력' : '사기'}`;
   }
+  if (!amt) return null;
   return { key, label, amt };
 }
 // 한 줄: who(구성원 or null), text(무슨 일), d(변화 배열), why(이유)
@@ -84,14 +87,14 @@ export function commandsFor(run, m) {
   const loc = m.loc;
   const child = m.traits.includes('child');
   if (m.hp <= 0) return [{ id: 'rest', label: '숨기·쉬기', sub: '기력이 바닥났다 — 쉬어야 한다' }];
-  if (loc === 'river') out.push({ id: 'observe', label: '강가 관찰', needs: 'night', sub: (() => { const e = m.stats.eye + (m.traits.includes('bright') ? 1 : 0); return `관찰 기록 1건 · 초소 ${e >= 4 ? 3 : 2}곳 · 감시 ${e >= 4 ? '+0' : e === 3 ? '+0 (보름이면 +1)' : '+1'}`; })() });
+  if (loc === 'river') out.push({ id: 'observe', label: '강가 관찰', needs: 'night', sub: (() => { const e = m.stats.eye + (m.traits.includes('bright') ? 1 : 0); return `밤 하나를 지켜본다 · 초소 ${e >= 3 ? '셋 다' : '둘'} · 감시 ${e >= 4 ? '+0' : e === 3 ? '+0 (보름이면 +1)' : '+1'}`; })() });
   out.push({ id: 'rumor', label: '소문 듣기', sub: loc === 'river' ? '규칙 실마리 또는 사람 단서 (헛소문 섞임)' : loc === 'far' ? '다음 고비(버스 검문) 이야기' : '강가 사정 · 이웃 이야기' });
   if (!child) out.push({ id: 'work', label: '일', sub: `돈 +${wageOf(run, m)}${loc === 'home' ? '' : ' · 감시 +1'}${month(run).cold ? ' · 기력 −1(바깥일)' : ''}` });
   if (loc === 'river' && !child && !m.traits.includes('elder')) out.push({ id: 'smuggle', label: '밀수 짐 나르기', sub: `돈 +${wageOf(run, m, true)} · 감시 +2` });
   if (loc !== 'far' && !child) out.push({ id: 'prepare', label: '준비', needs: 'item', sub: '물자 하나 (솜옷·흰 천·장대·밧줄·식량)' });
   if (REGIONS[loc].contacts.length && !child) out.push({ id: 'contact', label: '접촉', needs: 'person', sub: `만나서 단서 ${m.stats.talk >= 4 || m.traits.includes('accent') ? 2 : 1}개 · 부탁·흥정` });
   out.push({ id: 'rest', label: '숨기·쉬기', sub: `기력 +2 · 사기 +1 · 감시 −1` });
-  if (loc === 'home') out.push({ id: 'move', label: '물안으로 이동', sub: run.pass ? '통행증 — 감시 +0' : '강가 마을로 · 이번 달 도착하는 무리 전체 감시(물안) +1' });
+  if (loc === 'home') out.push({ id: 'move', label: '물안으로 이동', sub: (m.traits.includes('carried') ? '업어 줄 사람(체력 4 이상)과 같은 달에 가야 한다 · ' : '') + (run.pass ? '통행증 — 검문소 감시 +0' : '강가 마을로 · 이번 달 도착하는 무리 전체 감시(물안) +1') + ' · 물안에 낯선 어른(16살 이상) 셋 이상이면 매달 감시 +1' });
   return out;
 }
 
@@ -109,8 +112,15 @@ export function endMonth(run) {
   const acts = alive(run).map(m => ({ m, cmd: m.cmd || 'rest', arg: m.arg }));
   const tl = { turn: t, cmds: acts.map(a => ({ who: a.m.name, cmd: a.cmd, arg: a.arg })), results: [], events: [] };
   run.stats.commands += acts.length;
+  // 업혀야 하는 사람은 업어 줄 사람(체력 4 이상)이 같은 달에 가거나 이미 물안에 있어야 이동한다
+  const strongThere = m => m.stats.str >= 4 && (m.loc === 'river' || acts.some(a => a.m === m && a.cmd === 'move'));
+  for (const a of acts) if (a.cmd === 'move' && a.m.traits.includes('carried') && !alive(run).some(x => x !== a.m && strongThere(x))) {
+    a.cmd = 'rest'; a.blocked = true;
+    line(run, { who: a.m, text: `${J(a.m.name, '는', '은')} 떠나지 못했다.`, why: '업어 줄 사람(체력 4 이상)이 같은 달에 가지 않았다 — 대신 쉬었다' });
+  }
   // 1) 명령
   for (const a of acts) if (a.cmd !== 'cross') resolve(run, a.m, a.cmd, a.arg);
+  if (acts.some(a => a.cmd === 'move') && !at(run, 'home').length && run.flags.leftHomeTurn == null) run.flags.leftHomeTurn = t;
   run.timeline.push(tl);
   return run.cur;
 }
@@ -147,9 +157,9 @@ function resolve(run, m, cmd, arg) {
     if (run.money < cost) { line(run, { who: m, text: `${J(m.name, '는', '은')} ${ITEMS[item].name}을 구하지 못했다.`, why: `돈이 모자랐다(필요 ${cost})` }); return; }
     const d = [chg(run, 'money', -cost)];
     if (item === 'food') d.push(chg(run, 'food', 3)); else d.push(chg(run, `item.${item}`, 1));
-    const how = item === 'pole' && cost === 0 ? '버드나무를 베어 깎았다' : item === 'coat' ? '헌 솜을 모아 누볐다' : item === 'cloth' ? '흰 홑이불을 뜯었다' : item === 'rope' ? '새끼를 꼬고 헌 밧줄을 이었다' : '옥수수 가루를 샀다';
-    line(run, { who: m, text: `${J(m.name, '가', '이')} ${how}.`, d, why: cost === 0 ? '손재주 — 돈 들이지 않고' : m.stats.hand >= 4 ? '손재주 — 값 −1' : `값 ${cost}` });
-    if (item !== 'food') setup(run, 'gear', `${m.name}의 ${ITEMS[item].name}`);
+    const how = { pole: cost === 0 ? '버드나무를 베어 장대를 깎았다' : '장터에서 장대를 샀다', coat: '헌 솜을 모아 솜옷을 누볐다', cloth: '흰 홑이불을 뜯어 흰 천을 만들었다', rope: '새끼를 꼬고 헌 밧줄을 이어 밧줄을 만들었다', food: '옥수수 가루를 샀다' }[item];
+    line(run, { who: m, text: `${J(m.name, '가', '이')} ${how}.`, d, why: cost === 0 ? '손재주 — 돈 들이지 않고' : m.stats.hand >= 4 ? `손재주 — 값 −1 (${cost})` : `값 ${cost}` });
+    if (item !== 'food') setup(run, 'gear_' + item, `${MONTHS[Math.min(run.turn, LAST_TURN)].num}월 ${m.name}의 ${ITEMS[item].name}`);
   } else if (cmd === 'observe') observeCmd(run, m, arg);
   else if (cmd === 'rumor') rumorCmd(run, m);
   else if (cmd === 'contact') contactCmd(run, m, arg);
@@ -300,17 +310,20 @@ function upkeep(run) {
   }
   if (month(run).cold) {
     let coats = run.items.coat;
-    const order = [...ms].sort((a, b) => (b.traits.includes('elder') + b.traits.includes('child')) - (a.traits.includes('elder') + a.traits.includes('child')));
-    const cold = [];
+    // 솜옷 순서: 노인 → 15살 이하 → 나머지(같으면 나이 많은 순)
+    const rank = m => (isElder(m) ? 2 : isYoung(m) ? 1 : 0);
+    const order = [...ms].filter(m => m.loc !== 'far').sort((a, b) => rank(b) - rank(a) || ageOf(b) - ageOf(a));
+    const cold = [], warm = [];
     for (const m of order) {
-      if (coats > 0) { coats--; continue; }
+      if (coats > 0) { coats--; warm.push(m); continue; }
       if (m.restedThisMonth) continue;
       cold.push(m);
     }
     if (cold.length) {
-      const dd = cold.flatMap(m => [chg(run, 'hp', m.traits.includes('elder') ? -2 : -1, m)]);
-      line(run, { text: `솜옷이 모자랐다: ${cold.map(m => m.name).join(', ')}.`, d: dd, why: `한겨울 · 솜옷 ${run.items.coat}벌 (노인·아이 먼저) · 노인은 −2` });
+      const dd = cold.flatMap(m => [chg(run, 'hp', isElder(m) ? -2 : -1, m)]);
+      line(run, { text: `솜옷이 모자랐다: ${cold.map(m => m.name).join(', ')}.`, d: dd, why: `한겨울 · 솜옷 ${run.items.coat}벌은 노인·15살 이하 먼저${warm.length ? ` (${warm.map(m => m.name).join(', ')})` : ''} · 노인은 −2 · 이달 쉰 사람은 버텼다` });
     }
+    if (warm.length && run.cb.gear_coat && !run.cb.gear_coat.payText) payoff(run, 'gear_coat', `한겨울 ${warm.map(m => m.name).join(', ')}${J(warm[warm.length - 1].name, '가', '이').slice(-1)} 솜옷으로 버텼다`);
   }
   for (const m of ms) {
     if (m.hp <= 0) { m.hp0++; const d2 = alive(run).filter(x => x !== m).map(x => chg(run, 'mor', -1, x)); line(run, { who: m, text: `${J(m.name, '가', '이')} 일어나지 못했다.`, d: d2, why: '기력 0 — 다음 달엔 쉬어야 한다' }); }
@@ -324,8 +337,8 @@ function drift(run) {
     if (!run.pass) line(run, { text: `물안 검문소를 ${run.arrivals}명이 지났다.`, d: [chg(run, 'watch.river', 1)], why: '통행증 없이 낯선 얼굴이 들어왔다' });
     run.arrivals = 0;
   }
-  const strangers = at(run, 'river').filter(m => !m.traits.includes('child')).length;
-  if (strangers >= 3) line(run, { text: '물안 사람들이 낯선 얼굴들을 입에 올리기 시작했다.', d: [chg(run, 'watch.river', 1)], why: `물안에 어른 ${strangers}명 — 셋 이상이면 소문이 난다` });
+  const strangers = at(run, 'river').filter(m => !isYoung(m)).length;
+  if (strangers >= 3) line(run, { text: '물안 사람들이 낯선 얼굴들을 입에 올리기 시작했다.', d: [chg(run, 'watch.river', 1)], why: `물안에 낯선 어른(16살 이상) ${strangers}명 — 셋 이상이면 소문이 난다` });
   // 우리를 아는 밀고자가 물안에 있으면 매달 감시가 오른다(누구인지는 말하지 않는다 — 언제부터 올랐는지가 단서)
   if (at(run, 'river').length) {
     const talkers = run.informants.filter(p => PEOPLE[p].region === 'river' && (run.people[p].met > 0 || run.people[p].told));

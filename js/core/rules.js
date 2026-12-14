@@ -45,30 +45,49 @@ function availFeats(turn) {
   return FEATURE_IDS.filter(f => f !== 'cold' || m.cold || m.num === 11);
 }
 
-// 한 달의 밤 4개. 빈틈·증원 조건이 든 밤을 하나 이상, 둘 다 없는 밤을 하나 이상 보장한다.
-export function makeNights(rng, turn, rules) {
-  const feats = availFeats(turn);
-  for (let tries = 0; tries < 200; tries++) {
-    const days = shuffle(rng, Array.from({ length: 26 }, (_, i) => i + 2)).slice(0, 4).sort((a, b) => a - b);
+// ---------- 달 모양 ----------
+// 음력 한 바퀴 29.5일. 턴 t의 d일 = 절대일 t*30+d. base는 판마다 다르다.
+// 보름(full) ±1.6일, 그믐(new) 약 3일, 나머지는 반달(half). 보름과 그믐 사이는 늘 약 15일.
+export const LUNAR = 29.53;
+export function moonPhase(base, turn, day) { return ((turn * 30 + day + base) % LUNAR + LUNAR) % LUNAR; }
+export function moonKind(phase) { return phase < 1.5 || phase >= 28 ? 'new' : Math.abs(phase - LUNAR / 2) <= 1.6 ? 'full' : 'half'; }
+export const MOON_WORD = { new: '그믐', full: '보름', half: '반달' };
+// 하늘(그림용): 눈·비 → 구름(달 없음), 보름 → 달, 그 밖 → 어둠
+export const skyOf = night => night.f.includes('snow') ? 'cloud' : night.phase === 'full' ? 'moon' : 'dark';
+
+// 한 달의 밤 4개. 그믐은 달 모양에서 나온다(규칙 조건 'dark'). 빈틈·증원 조건이 든 밤을 하나 이상, 둘 다 없는 밤을 하나 이상 보장한다.
+export function makeNights(rng, turn, rules, base = 0) {
+  const feats = availFeats(turn).filter(f => f !== 'dark');
+  for (let tries = 0; tries < 400; tries++) {
+    const days = shuffle(rng, Array.from({ length: 28 }, (_, i) => i + 1)).slice(0, 4).sort((a, b) => a - b);
     const nights = days.map(day => {
+      const phase = moonPhase(base, turn, day);
+      const kind = moonKind(phase);
       const r = rng();
-      const n = r < 0.14 ? 0 : r < 0.72 ? 1 : 2;
-      const f = shuffle(rng, feats).slice(0, n).sort();
-      const moon = !f.includes('dark') && rng() < 0.28;
-      return { day, f, moon, turn };
+      const n = r < 0.1 ? 0 : r < 0.55 ? 1 : 2;
+      const f = shuffle(rng, feats).slice(0, n);
+      if (kind === 'new') f.push('dark');
+      f.sort();
+      return { day, f, moon: kind === 'full', phase: kind, turn };
     });
     const hasG = nights.some(n => n.f.includes(rules.gap.f));
     const hasS = nights.some(n => n.f.includes(rules.surge.f));
     const hasNone = nights.some(n => !n.f.includes(rules.gap.f) && !n.f.includes(rules.surge.f));
-    const gapOk = feats.includes(rules.gap.f) ? hasG : true;
-    if (gapOk && (hasS || !feats.includes(rules.surge.f)) && hasNone) return nights;
+    const gapOk = availFeats(turn).includes(rules.gap.f) ? hasG : true;
+    const surgeOk = availFeats(turn).includes(rules.surge.f) ? hasS : true;
+    if (gapOk && surgeOk && hasNone) return nights;
   }
-  throw new Error('nights');
+  // 조건 밤을 못 만들면(그믐이 달 밖으로 빠진 달) 조건만 보장하고 돌려준다
+  return makeNightsLoose(rng, turn, rules, base);
+}
+function makeNightsLoose(rng, turn, rules, base) {
+  const days = shuffle(rng, Array.from({ length: 28 }, (_, i) => i + 1)).slice(0, 4).sort((a, b) => a - b);
+  return days.map(day => { const kind = moonKind(moonPhase(base, turn, day)); const f = kind === 'new' ? ['dark'] : []; return { day, f, moon: kind === 'full', phase: kind, turn }; });
 }
 
 export function nightLabel(turn, night) {
   const parts = night.f.map(f => FEATURES[f].short);
-  if (night.moon) parts.push('보름');
+  if (night.moon) parts.push(night.f.includes('snow') ? '보름(구름에 가림)' : '보름');
   return `${MONTHS[turn].num}월 ${night.day}일` + (parts.length ? ` · ${parts.join(' · ')}` : ' · 평범한 밤');
 }
 
@@ -76,7 +95,7 @@ export function errRate(m) {
   return clamp(0.36 - 0.07 * m.stats.eye - (m.traits.includes('bright') ? 0.05 : 0), 0.03, 0.4);
 }
 export function reliability(m) { const e = m.stats.eye + (m.traits.includes('bright') ? 1 : 0); return e >= 4 ? 3 : e >= 3 ? 2 : 1; }
-export function postsVisible(m) { return m.stats.eye + (m.traits.includes('bright') ? 1 : 0) >= 4 ? 3 : 2; }
+export function postsVisible(m) { return m.stats.eye + (m.traits.includes('bright') ? 1 : 0) >= 3 ? 3 : 2; }
 
 // 관찰 한 건. 사람(m)이 그 달 그 밤을 지켜본다.
 export function observe(rng, rules, turn, nightIdx, night, m, recId) {
