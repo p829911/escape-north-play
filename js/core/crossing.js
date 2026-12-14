@@ -61,6 +61,8 @@ export function startCrossing(run, plan) {
     if (q.decoy != null && run.turn - q.decoy <= 1) { if (run.rng() < Math.max(ch, 0.5)) decoyed = pid; continue; }
     if (!leak && run.rng() < ch) leak = pid;
   }
+  // 콜백 복합 결과: 노래로 가까워진 어부가 밀고자였다면, 그 친밀함이 우리 날짜를 새게 했다
+  if (leak === 'ferry' && run.flags.songKnown && run.cb.song) payoff(run, 'song', (run.cb.song.payText ? run.cb.song.payText + ' — 그리고 ' : '') + '노래를 이어 부르던 어부가 우리가 건널 밤을 알렸다');
   const cs = {
     plan: p, night, step: 0, beats: [], pending: null, done: false,
     party: [...p.who], start: [...p.who], crossed: [], back: [], lost: [], wet: [],

@@ -57,6 +57,11 @@ export const ART = {
   char_boy: { moon: false, lit: false, river: 'none', people: 'vague', snow: 'any' },
   char_crutch: { moon: false, lit: false, river: 'none', people: 'vague', snow: 'any' },
   char_elder: { moon: false, lit: false, river: 'none', people: 'vague', snow: 'any' },
+  ev_lamp_money: { moon: false, lit: false, river: 'none', people: 1, snow: 'any' },
+  ev_chief_ledger: { moon: false, lit: false, river: 'none', people: 'vague', snow: true },
+  ev_egg_market: { moon: false, lit: false, river: 'any', people: 'vague', snow: 'any' },
+  ev_market_boy: { moon: false, lit: false, river: 'any', people: 'vague', snow: 'any' },
+  ev_grandma_bills: { moon: false, lit: false, river: 'none', people: 'vague', snow: 'any' },
   desert_fence: { moon: false, lit: false, river: 'none', people: 3, snow: false },
 };
 
@@ -65,7 +70,7 @@ export const riverKind = turn => RIVER_KIND[MONTHS[turn].ice];
 export const icy = turn => riverKind(turn) === 'ice';
 
 // 계절에 맞는 사건 그림(눈 그림을 봄·가을에 쓰지 않는다)
-const SEASON_SWAP = { village: 'cx_depart_thaw', river_night: 'cx_bank_water', memorial: 'cx_retreat', boy_scene1: 'boy_scene2', elder_scene1: 'elder_scene2', mother_scene1: 'mother_scene2' };
+const SEASON_SWAP = { ev_chief_ledger: 'cx_depart_thaw', village: 'cx_depart_thaw', river_night: 'cx_bank_water', memorial: 'cx_retreat', boy_scene1: 'boy_scene2', elder_scene1: 'elder_scene2', mother_scene1: 'mother_scene2' };
 const WINTER_SWAP = { crutch_scene1: 'cx_bank_dark', boy_scene2: 'cx_depart_dark', cx_bank_water: 'cx_bank_dark', cx_depart_thaw: 'cx_depart_dark', city_edge: 'cx_far_winter' };
 export function seasonArt(name, turn) {
   const a = ART[name];
