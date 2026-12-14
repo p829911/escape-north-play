@@ -69,7 +69,7 @@ export function leakCheck(run, plan, rng) {
     const d = dateWhy(run, pid, plan);
     if (d) {
       if (decoyFresh(run, p)) decoyFailed = pid;
-      const ch = d.includes('길로 건넌다') ? 1 : 0.9;
+      const ch = 1; // 규칙: 밀고자는 날을 알면 반드시 알린다(그래서 날을 알았는데 둑이 조용했다면 그 사람은 밀고자가 아니다)
       if (!leak && rng() < ch) { leak = pid; path = leakPath(run, pid, plan); }
     } else if (decoyFresh(run, p) && hereWhy(run, pid).length) decoyed = pid;
   }

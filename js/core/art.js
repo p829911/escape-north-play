@@ -62,6 +62,11 @@ export const ART = {
   ev_egg_market: { moon: false, lit: false, river: 'any', people: 'vague', snow: 'any' },
   ev_market_boy: { moon: false, lit: false, river: 'any', people: 'vague', snow: 'any' },
   ev_grandma_bills: { moon: false, lit: false, river: 'none', people: 'vague', snow: 'any' },
+  ev_stay_behind: { moon: false, lit: false, river: 'none', people: 1, snow: 'any' },
+  cx_shed_dark: { moon: false, lit: false, river: 'none', people: 'vague', snow: 'any' },
+  cx_door_woman: { moon: false, lit: false, river: 'none', people: 'vague', snow: true },
+  ev_washing_winter: { moon: false, lit: false, river: 'ice', people: 2, snow: true },
+  ev_washing_spring: { moon: false, lit: false, river: 'water', people: 2, snow: false },
   desert_fence: { moon: false, lit: false, river: 'none', people: 3, snow: false },
 };
 
@@ -70,8 +75,8 @@ export const riverKind = turn => RIVER_KIND[MONTHS[turn].ice];
 export const icy = turn => riverKind(turn) === 'ice';
 
 // 계절에 맞는 사건 그림(눈 그림을 봄·가을에 쓰지 않는다)
-const SEASON_SWAP = { cx_bank_empty_dark: 'cx_bank_empty_water', ev_chief_ledger: 'cx_depart_thaw', village: 'cx_depart_thaw', river_night: 'cx_bank_water', memorial: 'cx_retreat', boy_scene1: 'boy_scene2', elder_scene1: 'elder_scene2', mother_scene1: 'mother_scene2' };
-const WINTER_SWAP = { cx_bank_empty_water: 'cx_bank_empty_dark', crutch_scene1: 'cx_bank_dark', boy_scene2: 'cx_depart_dark', cx_bank_water: 'cx_bank_dark', cx_depart_thaw: 'cx_depart_dark', city_edge: 'cx_far_winter' };
+const SEASON_SWAP = { ev_washing_winter: 'ev_washing_spring', cx_bank_empty_dark: 'cx_bank_empty_water', ev_chief_ledger: 'cx_depart_thaw', village: 'cx_depart_thaw', river_night: 'cx_bank_water', memorial: 'cx_retreat', boy_scene1: 'boy_scene2', elder_scene1: 'elder_scene2', mother_scene1: 'mother_scene2' };
+const WINTER_SWAP = { ev_washing_spring: 'ev_washing_winter', cx_bank_empty_water: 'cx_bank_empty_dark', crutch_scene1: 'cx_bank_dark', boy_scene2: 'cx_depart_dark', cx_bank_water: 'cx_bank_dark', cx_depart_thaw: 'cx_depart_dark', city_edge: 'cx_far_winter' };
 export function seasonArt(name, turn) {
   const a = ART[name];
   if (a && a.snow === true && !SNOW_GROUND(turn) && SEASON_SWAP[name]) return SEASON_SWAP[name];
