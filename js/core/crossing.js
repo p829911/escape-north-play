@@ -9,7 +9,7 @@ import { caughtScene } from './loss.js';
 import { leakCheck, knowers, dateWhy } from './knowledge.js';
 import { clueText } from './people.js';
 import { LAST_TURN } from './data.js';
-import { planModel, truthModel, evalFactors, buildFactors, assumedState, BASE, REF, RISK_CUT, riskWord, freqWord, hazardTrue, hazWord, stateTrue, STATE_LINE, factorLine, snap, isStrong } from './risk.js';
+import { planModel, truthModel, evalFactors, buildFactors, assumedState, BASE, REF, RISK_CUT, riskWord, freqWord, hazardTrue, hazWord, stateTrue, STATE_LINE, factorLine, snap, isStrong, PATROL } from './risk.js';
 export { BASE, REF, RISK_CUT, riskWord, hazWord, freqWord };
 
 export const METHODS = {
@@ -275,7 +275,7 @@ export function stepCrossing(run, cs, choice = null) {
       if (!cs.party.includes(m.id)) continue;
       if (rng() >= P.pIce) continue;
       const why = TM.plan.factors.filter(f => f.who === m.id && !f.quiet).map(f => f.t.replace(/^[^:]+: /, ''));
-      const cause = why.length ? why.join(', ') : `${ICE_WORD[m0.ice]} 자체가 ${hazWord(hazardTrue(run, plan.post))}${plan.post === run.rules.cairn?.p ? '(돌탑 앞은 물살이 세다)' : ''}`;
+      const cause = why.length ? why.join(', ') : `${ICE_WORD[m0.ice]} 자체가 ${hazWord(hazardTrue(run, plan.post))}${plan.post === run.rules.cairn?.p ? (onIce ? '(돌탑 자리는 빙판이 고르지 않다)' : '(돌탑 자리는 물살이 세다)') : ''}`;
       const carrier = carrierOf(party, m);
       const savedBy = items.rope ? '밧줄' : party.find(x => x !== m && isStrong(x)) || (hired ? { name: plan.method === 'guide' ? '어부' : '안내인' } : null);
       const crutchFell = m.traits.includes('crutch') ? (onIce ? `${m.name}의 목발이 얼음 위에서 미끄러졌다. ` : `${m.name}의 목발이 물살에 걸렸다. `) : '';
@@ -295,8 +295,16 @@ export function stepCrossing(run, cs, choice = null) {
     if (choice === 'crawl' || (choice === 'wait' && !guarded)) for (const m of party) chg(run, 'hp', -1, m);
     cs.party = cs.party.filter(id => !cs.back.includes(id));
     const made = cs.party.map(id => memberById(run, id).name);
-    if (run.flags.ferryTip) payoff(run, 'gift_ferry', made.length ? `어부가 알려 준 물때에 맞춰 ${listJ(made, '가', '이')} 건넜다` : '어부가 알려 준 물때에 나섰지만 — 그 밤은 물살이 더 셌다', made.length > 0);
-    if (items.pole) payoff(run, 'gear_pole', made.length ? `${onIce ? '장대를 얼음 위에 가로로 걸치고' : '장대로 물 깊이를 짚으며'} ${listJ(made, '가', '이')} 건넜다` : `장대로 ${onIce ? '얼음을' : '바닥을'} 짚었지만 — 그 밤은 ${onIce ? '얼음이' : '물살이'} 더 셌다`, made.length > 0);
+    if (run.flags.ferryTip) { const TD = run.iceTold?.[T]; const worst = TD && ['나쁨', '아주 나쁨'].includes(TD.words[plan.post]); payoff(run, 'gift_ferry', worst ? `어부가 알려 준 시간(새벽 두 시)에 나섰다 — 곳은 어부가 ${TD.words[plan.post]}이라던 ${post.place}였다` : made.length ? `어부가 알려 준 물때에 맞춰 ${listJ(made, '가', '이')} 건넜다` : `어부가 알려 준 물때에 나섰지만 — 그 밤은 ${onIce ? '얼음이' : '물살이'} 더 셌다`, worst ? null : made.length > 0); }
+    if (plan.post === run.rules.cairn?.p) (run.flags.roughKnown = run.flags.roughKnown || {})[plan.post] = true; // 겪어 본 험한 자리는 다음 계획에 들어간다
+    if (items.pole) {
+      // 장대의 공은 장대를 쥔 사람에게(깎은 사람이 함께 갔으면 그 사람 — 그가 밀려났으면 그대로 말한다)
+      const pb = memberById(run, run.flags.poleBy), pIn = pb && party.includes(pb);
+      const how = onIce ? '장대를 얼음 위에 가로로 걸치고' : '장대로 물 깊이를 짚으며';
+      if (pIn && cs.back.includes(pb.id)) payoff(run, 'gear_pole', `${J(pb.name, '는', '은')} 장대로 ${onIce ? '얼음을' : '바닥을'} 짚었지만 — ${onIce ? '얼음이' : '물살이'} 더 셌다${made.length ? ` (${listJ(made, '는', '은')} 건넜다)` : ''}`, false);
+      else if (pIn) payoff(run, 'gear_pole', `${how} ${J(pb.name, '가', '이')} 건넜다${made.length > 1 ? ` — ${made.filter(x => x !== pb.name).join(', ')}도 뒤따랐다` : ''}`, true);
+      else payoff(run, 'gear_pole', made.length ? `${pb ? `${pb.name}의 장대 — ` : ''}${how} ${listJ(made, '가', '이')} 건넜다` : `장대로 ${onIce ? '얼음을' : '바닥을'} 짚었지만 — 그 밤은 ${onIce ? '얼음이' : '물살이'} 더 셌다`, made.length > 0);
+    }
     if (items.rope && !run.cb.gear_rope?.payOk) payoff(run, 'gear_rope', made.length ? `건너는 밤 밧줄로 서로를 묶었다 — ${listJ(made, '가', '이')} 건넜다` : '밧줄로 서로를 묶었지만 — 그 밤은 아무도 건너지 못했다', made.length > 0);
     if (lightFirst) {
       const par = party.filter(x => x !== lightFirst).sort((a, b) => b.stats.calm - a.stats.calm)[0];
@@ -458,7 +466,7 @@ export function planRisk(run, d) {
     const F2 = P.factors.map(f => f.key === 'bank.base' ? { ...f, base: BASE.one } : f.key === 'bank.confirm' ? { ...f, mul: 1 } : f);
     out.ifWrong = riskWord(evalFactors({ ...P.M, F: F2 }).total);
   }
-  if (P.factors.some(f => f.trust)) out.ifTrustWrong = riskWord(evalFactors({ ...P.M, F: P.factors.map(f => f.trust ? { ...f, blend: 0.9 } : f) }).total);
+  if (P.factors.some(f => f.trust)) out.ifTrustWrong = riskWord(evalFactors({ ...P.M, F: P.factors.map(f => f.trust ? (f.patrolF ? { ...f, addB: PATROL * 0.9 } : { ...f, blend: 0.9 }) : f) }).total);
   return out;
 }
 // 판정 근거 한 단계: 계획 때 본 요인(크기 그대로) · 건너며 고른 것 · 계획 때 모르던 것 → 종합(계획 예상 → 실제)

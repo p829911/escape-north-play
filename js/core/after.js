@@ -1,7 +1,7 @@
 // 건넌 뒤: 두 달 장부 대신 한 장면으로 압축한다 — 도착 → 숨을 곳(사람) 고르기 → 버스 준비(돈 쓰기) → 버스 검문 → 엔딩.
 // 준비한 것(침착·방언·아이·옷·첫차 정보·숨긴 돈)과 선택이 결과를 정한다. 판정 근거는 요인 문장과 단계(퍼센트 없음).
 import { MONTHS, LAST_TURN, PEOPLE, SNOW_GROUND, clamp, isYoung, ageOf } from './data.js';
-import { alive, chg, line, J } from './game.js';
+import { alive, chg, line, J, knowsInfo } from './game.js';
 import { setup, payoff } from './callbacks.js';
 import { factor, basisText, riskWord } from './crossing.js';
 import { josa } from './josa.js';
@@ -14,7 +14,7 @@ const T = run => Math.min(run.turn, LAST_TURN);
 export function afterStart(run) {
   const ms = far(run);
   const ct = run.crossedTurn ?? T(run);
-  const A = run.after = { step: 'arrive', beats: [], done: false, place: null, ticket: false, clothes: run.items.clothes || 0, bribe: false, busTip: !!run.flags.busTip };
+  const A = run.after = { step: 'arrive', beats: [], done: false, place: null, ticket: false, clothes: run.items.clothes || 0, bribe: false, busTip: knowsInfo(run, 'busTip', ms) };
   const behind = alive(run).filter(m => m.loc !== 'far').concat(run.members.filter(m => m.status === 'stayed'));
   // 따로 건넌 사람들이 다시 만나는 장면(나눠 건넜으면)
   const turns = [...new Set(ms.map(m => m.crossedTurn).filter(x => x != null))].sort((a, b) => a - b);
@@ -34,9 +34,11 @@ export function afterStart(run) {
 // 숨을 곳 고르기 — 사람을 만나 얻은 것이 여기서 쓰인다. 공짜 방에는 대가가 있을 수 있다.
 export function hideOptions(run) {
   const o = [];
-  const egg = run.flags.egg;
-  if (run.flags.okiAddr || egg === 'paid' || egg === 'took') o.push({ id: 'oki', label: '옥이 언니의 집을 찾아간다', sub: run.flags.okiAddr ? '옥이가 적어 준 주소 · 마을 끝 불 켜진 문' : '옥이가 말한 언니 · 달걀의 인연' });
-  if (run.flags.giftHan) o.push({ id: 'han', label: '한 사장이 적어 준 집(벽돌 공장 뒤)', sub: '지폐 2장 · 내 이름 대면 묻지 않는다' });
+  const egg = run.flags.egg, F = far(run);
+  // 그 인연을 겪은(또는 같은 곳에서 전해 들은) 사람이 건너편에 있을 때만
+  const addr = knowsInfo(run, 'okiAddr', F), eggK = (egg === 'paid' || egg === 'took') && knowsInfo(run, 'egg', F);
+  if (addr || eggK) o.push({ id: 'oki', label: '옥이 언니의 집을 찾아간다', sub: addr ? '옥이가 적어 준 주소 · 마을 끝 불 켜진 문' : '옥이가 말한 언니 · 달걀의 인연' });
+  if (run.flags.giftHan && knowsInfo(run, 'giftHan', F)) o.push({ id: 'han', label: '한 사장이 적어 준 집(벽돌 공장 뒤)', sub: '지폐 2장 · 내 이름 대면 묻지 않는다' });
   o.push({ id: 'woman', label: '"방도 일자리도 있다"는 여자를 따라간다', sub: '역 앞에서 먼저 말을 걸어왔다 · 방은 공짜라고 한다' });
   o.push({ id: 'shed', label: '옥수수밭 창고에 숨는다', sub: '아무도 모른다 · 춥고 정보가 없다' });
   return o;
@@ -47,7 +49,7 @@ export function chooseHide(run, id) {
   A.place = id;
   const b = { id: 'hide', title: '숨을 곳', text: [], ok: true };
   if (id === 'oki') {
-    const egg = run.flags.egg, inf = run.people.oki.informant;
+    const egg = knowsInfo(run, 'okiAddr', ms) ? 'addr' : run.flags.egg, inf = run.people.oki.informant;
     b.art = SNOW_GROUND(T(run)) ? 'cx_door_woman' : 'cx_safe_room';
     b.text.push('마을 끝 집 문이 열렸다. 옥이를 닮은 여자가 우리를 오래 보았다.');
     if (run.cb.gift_oki && !run.cb.gift_oki.payText) payoff(run, 'gift_oki', '옥이가 적어 준 주소 — 언니가 문을 열어 주었다');
@@ -194,7 +196,7 @@ export function busRisk(run, prep, choice = null) {
     let speech = hasAccent(m) ? 0.006 : 0.045 * (1.6 - 0.2 * m.stats.calm);
     const cover = { papers: pass ? 'ok' : prep.ticket || kid ? 'part' : 'bad', look: kid || wear.has(m.id) ? 'ok' : prep.mend ? 'part' : 'bad', speech: hasAccent(m) ? 'ok' : m.stats.calm >= 4 ? 'part' : 'bad' };
     if (kid) speech *= 0.5;
-    if (!hasAccent(m) && !kid && run.flags.accentLearned) { speech *= 0.6; if (cover.speech === 'bad') cover.speech = 'part'; }
+    if (!hasAccent(m) && !kid && run.info?.accent?.includes(m.id)) { speech *= 0.6; if (cover.speech === 'bad') cover.speech = 'part'; }
     if (!hasAccent(m) && !kid && prep.practice) { speech *= 0.4; if (cover.speech === 'bad') cover.speech = 'part'; else cover.speech = 'ok'; }
     if (pair && pair.shaky === m) { speech *= 0.6; if (cover.speech === 'bad') cover.speech = 'part'; }
     if (ch === 'sleep') speech *= kid ? 0.2 : 0.4;
@@ -217,7 +219,7 @@ export function busRisk(run, prep, choice = null) {
   if (bare.length) fs.push(prep.mend ? factor(`고쳐 입은 옷: ${names(bare)} — 가까이 보면 티가 난다`, 0.85) : factor(`옷이 이쪽 옷이 아니다: ${names(bare)}`, 1 + 0.1 * bare.length));
   if (acc) fs.push(factor(`${J(acc.name, '는', '은')} 방언이 안 나온다 — 말을 받아도 된다`, 0.8));
   if (prep.practice) fs.push(factor('밤새 이쪽 말투를 연습했다 — 짧은 대답은 버틴다', 0.6));
-  if (run.flags.accentLearned) fs.push(factor('물안 장터에서 미리 익힌 건너편 말투', 0.7));
+  { const lm = ms.filter(m => run.info?.accent?.includes(m.id)); if (lm.length) fs.push(factor(`물안 장터에서 미리 익힌 건너편 말투: ${names(lm)}`, 0.7)); }
   if (pair) fs.push(factor(`침착한 ${pair.calm.name} 옆에 ${pair.shaky.name} — 대신 대답해 준다`, 0.75));
   const cr = ms.find(m => m.traits.includes('crutch'));
   if (cr && ch !== 'crutch') fs.push(factor(`${cr.name}의 목발이 눈에 띈다 — 제복의 손전등이 오래 머문다`, 1.15));
@@ -293,7 +295,7 @@ export function chooseBus(run, id) {
   const fs = R.factors;
   const b = { id: 'bus', art: 'bus_checkpoint', title: '버스 검문', text: [], factors: fs, ok: !caught.length };
   b.text.push({ sleep: '눈을 감았다. 손전등 빛이 눈꺼풀 위를 지나갔다.', still: `창밖만 보았다. ${SNOW_GROUND(T(run)) ? '언 들판이' : T(run) >= 7 ? '물 고인 논이' : '빈 들판이'} 끝없이 지나갔다.`, talk: `제복이 묻자 ${J(ms.find(hasAccent)?.name || '', '가', '이')} 웃으며 대답했다. 나머지는 고개만 끄덕였다.`, bribe: A.ticket ? '표 사이의 지폐가 사라졌다. 제복은 다음 줄로 넘어갔다.' : '내민 지폐가 사라졌다. 제복은 다음 줄로 넘어갔다.', crutch: `${ms.find(m => m.traits.includes('crutch'))?.name || ''}의 목발을 보고 제복이 잠깐 머뭇거렸다. "병원 가는 길이에요." 제복은 고개를 돌렸다.` }[id]);
-  if (run.flags.accentLearned && run.cb.accent && !run.cb.accent.payOk) payoff(run, 'accent', caught.length ? '물안에서 익힌 말투도 모두를 지켜 주지는 못했다' : '물안에서 익힌 "네" 한마디로 검문을 넘겼다', !caught.length);
+  if (run.info?.accent && ms.some(m => run.info.accent.includes(m.id)) && run.cb.accent && !run.cb.accent.payOk) payoff(run, 'accent', caught.length ? '물안에서 익힌 말투도 모두를 지켜 주지는 못했다' : '물안에서 익힌 "네" 한마디로 검문을 넘겼다', !caught.length);
   if (A.busTip && run.cb.bus_oki && !run.cb.bus_oki.payOk) payoff(run, 'bus_oki', '옥이가 말한 첫차(다섯 시 사십 분)를 탔다 — 붐벼서 검문이 짧았다', true);
   if (id === 'crutch' && run.cb.together && !run.cb.together.payOk) payoff(run, 'together', '버스에서도 명수의 목발이 무리를 지켰다', true);
   if (A.pass || run.pass) b.text.push('통행증을 본 제복은 표를 다시 보지 않았다.');

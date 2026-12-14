@@ -9,9 +9,9 @@ import { josa } from './josa.js';
 
 export const LODGING = {
   reed: { id: 'reed', name: '갈대밭 움막', host: null, sub: '돈 0 · 아무도 모른다 · 추운 달엔 기력 −1 · 물안 감시 4 이상이면 둑길 수색에 들킬 수 있다' },
-  inn: { id: 'inn', name: '장터 여관방', host: null, sub: '달마다 돈(두 사람에 1) · 따뜻하다 · 들어가는 달 여관 장부에 이름이 남는다(감시 +1)' },
-  oki: { id: 'oki', name: '옥이네 헛간', host: 'oki', sub: '달마다 돈 1 · 따뜻하다 · 장터에서 얼굴이 사라진다(감시 −1) · 옥이가 우리를 알고, 헛간에서 우리 준비를 본다' },
-  ferry: { id: 'ferry', name: '어부의 그물 창고', host: 'ferry', sub: '돈 0 · 덜 춥다 · 어부가 얼음 상태를 매달 알려 준다 · 어부가 우리를 알고, 준비를 본다' },
+  inn: { id: 'inn', name: '장터 여관방', host: null, sub: '달마다 돈(두 사람에 1) · 따뜻하다 · 들어가는 달 여관 장부에 이름이 남는다(감시 +1) · 석 달 넘게 머물면 감시 +1/달' },
+  oki: { id: 'oki', name: '옥이네 헛간', host: 'oki', sub: '달마다 돈 1 · 따뜻하다 · 장터에서 얼굴이 사라진다(감시 −1) · 옥이가 우리를 알고, 헛간에서 우리 준비를 본다 · 석 달 넘게 머물면 감시 +1·값 +1/달' },
+  ferry: { id: 'ferry', name: '어부의 그물 창고', host: 'ferry', sub: '돈 0 · 덜 춥다 · 어부가 얼음 상태를 매달 알려 준다 · 어부가 우리를 알고, 준비를 본다 · 석 달 넘게 머물면 감시 +1/달' },
 };
 export const lodgingName = run => LODGING[run.flags.lodging]?.name || '갈대밭 움막';
 export function lodgingAvail(run) {
@@ -29,8 +29,8 @@ export const hostOf = run => LODGING[run.flags.lodging]?.host || null;
 export function hereWhy(run, pid) {
   const p = run.people[pid], out = [];
   if (hostOf(run) === pid) out.push(`${LODGING[run.flags.lodging].name} 주인`);
-  else if (p.wasHost) out.push('전에 묵었던 집 주인');
-  if (p.met > 0 && (p.lastMet == null || run.turn - p.lastMet <= 1)) out.push(`최근 만남 — 얼굴을 안다(만난 뒤 두 달)`);
+  else if (p.wasHost && run.turn - (p.wasHostTurn ?? run.turn) <= 1) out.push('전에 묵었던 집 주인(옮긴 뒤 두 달)');
+  if (p.met > 0 && p.lastMet != null && run.turn - p.lastMet <= 1) out.push(`최근 만남 — 얼굴을 안다(만난 뒤 두 달)`);
   if (p.used) out.push('부탁했다');
   if (p.heardSong) out.push('노래로 고향을 알았다');
   if (p.note) out.push('쪽지를 맡겼다');
@@ -41,6 +41,8 @@ export function dateWhy(run, pid, plan) {
   const svc = plan ? { broker: run.flags.broker, guide: 'ferry', bribe: 'guard' }[plan.method] : null;
   if (svc && svc === pid) return `${PEOPLE[pid].name}의 길로 건넌다 — 날과 곳을 그가 안다`;
   if (hostOf(run) === pid) return `${J(PEOPLE[pid].name)} ${LODGING[run.flags.lodging].name}에서 우리 준비(말린 옥수수·묶은 짐)를 본다 → 날을 짐작할 수 있다`;
+  const PT = run.monthStart?.turn === run.turn ? run.monthStart.patrol : null;
+  if (plan && PT && PT.pid === pid && run.turn <= PT.turn + 1) return `${J(PEOPLE[pid].name)} 새 순찰 시간을 물어본 사람 — 우리가 곧 건넌다는 걸 짐작한다(물은 다음 달까지)`;
   if (plan && run.flags.pathFrom === pid && plan.post === run.flags.pathPost && plan.method !== 'broker') return `${J(PEOPLE[pid].name)} 숨은 길을 알려 준 사람 — 그 길로 가면 그 밤을 짐작한다`;
   return null;
 }
@@ -60,6 +62,18 @@ export function knowers(run, plan = null) {
   return { here, date };
 }
 
+// 누설 기록으로 좁히기(수첩 도움말의 규칙 그대로 — 봇·검사용): 조용한 달 목록 = 밀고자 아님, 장터에 아무도 안 나간 달에 흘렸는데 남은 후보가 하나면 그 사람
+export function leakDeduce(run) {
+  const log = run.leakLog || [];
+  const cleared = new Set(log.filter(x => !x.leak).flatMap(x => x.knew));
+  const informant = new Set(), sus = new Map();
+  for (const x of log) if (x.leak) {
+    const c = x.knew.filter(p => !cleared.has(p));
+    for (const p of c) sus.set(p, (sus.get(p) || 0) + 1);
+    if (!x.market && c.length === 1) informant.add(c[0]);
+  }
+  return { cleared, informant, sus };
+}
 // 판정용: 이 계획으로 건널 때 새는가. 밀고자이면서 날을 아는 사람 → 매복(그 사람이 길 안내자면 반드시, 숙소 주인이면 거의 반드시).
 // 거짓 날짜를 들은 밀고자가 날을 알 길이 없으면 → 반드시 엉뚱한 곳을 지킨다.
 export function leakCheck(run, plan, rng) {
@@ -80,6 +94,7 @@ export function leakPath(run, pid, plan) {
   const svc = plan ? { broker: run.flags.broker, guide: 'ferry', bribe: 'guard' }[plan.method] : null;
   const n = PEOPLE[pid].name;
   if (svc === pid) return `${J(n)} 우리가 부탁한 길의 날과 곳을 군 사무소에 알렸다.`;
+  if (run.monthStart?.patrol?.pid === pid && !(plan && run.flags.pathFrom === pid && plan.post === run.flags.pathPost) && hostOf(run) !== pid && svc !== pid) return `${J(n)} 순찰 시간을 물어 온 우리가 곧 건널 걸 알고, 그 무렵 둑에 경비를 세웠다.`;
   if (plan && run.flags.pathFrom === pid && plan.post === run.flags.pathPost && hostOf(run) !== pid && svc !== pid) return `${J(n)} 자기가 알려 준 숨은 길에 경비를 세웠다.`;
   if (pid === 'oki') return `옥이는 헛간에서 말린 옥수수와 묶어 둔 짐을 보고 날을 짐작했다.`;
   if (pid === 'ferry') return `어부는 그물 창고에서 우리가 밤마다 신발을 말리는 걸 보고 날을 짐작했다.`;

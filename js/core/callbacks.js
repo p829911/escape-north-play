@@ -29,6 +29,7 @@ export const CALLBACKS = {
   bus_oki: { name: '첫차 시간' },
   promise: { name: '"꼭 데리러 오겠다"' },
   together: { name: '"같이 간다"' },
+  wait_far: { name: '"건너편에서 기다리마"' },
   photo: { name: '안감 속 사진' },
   accent: { name: '건너편 말투' },
   clothes_buy: { name: '물안에서 산 건너편 옷' },
