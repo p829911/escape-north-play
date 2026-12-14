@@ -206,7 +206,8 @@ export function busRisk(run, prep, choice = null) {
     if (ch === 'bribe') fs.push(factor('표 사이에 끼운 지폐 — 표·옷을 덜 본다', 0.6));
     if (ch === 'still' && ms.some(m => m.stats.calm <= 2 && !kidOf(m))) fs.push(factor('창밖만 보며 가만히 — 침착 낮은 사람은 굳은 게 보인다', 1.2));
   }
-  const P = people.reduce((s, x) => s + x.p, 0) / Math.max(1, people.length);
+  // 전체 단계는 '누구 하나라도 내려질' 가능성으로 매긴다(사람마다 낮아도 여럿이면 쌓인다)
+  const P = 1 - people.reduce((s, x) => s * (1 - x.p), 1);
   return { people, P, level: riskWord(P), factors: fs.filter(f => f.dir || f.t) };
 }
 
