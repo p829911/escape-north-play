@@ -24,6 +24,9 @@ export function afterStart(run) {
     behind.length ? `${names(behind)}${josa(behind[behind.length - 1].name, '는', '은')} 아직 강 저편에 있다.` : '돌아갈 길은 없다. 여기서도 말투 하나, 옷 한 벌이 우리를 드러낸다.',
     `가진 돈 지폐 ${run.money}장. 다음 고비는 도시로 가는 버스, 그리고 그 안의 검문이다 — 검문은 표·신분, 옷, 말투를 본다.`,
   ], ok: true });
+  // 건넌 뒤 강 저편에서 잃은 사람(남겨 둔 사람이 불려 가는 등): 강가의 '멈춤'이 없었으니 여기서 먼저 멈춘다
+  const farLoss = (run.losses || []).filter(l => !/버스|공짜 방|따로 데려가/.test(l.where) && run.crossedTurn != null && l.turn >= run.crossedTurn && !(run.griefChoices || []).some(g => g.turn === l.turn));
+  if (farLoss.length) { const nm = [...new Set(farLoss.flatMap(l => l.names))]; A.grief = { names: nm, who: run.members.find(m => m.name === nm[0]), next: 'arrive', where: 'far' }; A.step = 'grief'; A.beats[0].text.push(`강 저편에서 소식이 왔다. ${nm.join(', ')}${josa(nm[nm.length - 1], '는', '은')} ${farLoss[0].where}.`); }
   return A;
 }
 
@@ -360,6 +363,11 @@ export function chooseKid(run, id) {
 export function griefOptions(run) {
   const G = run.after.grief; if (!G) return [];
   const nm = G.names ? G.names.join(', ') : G.who.name;
+  if (G.where === 'far') return [
+    { id: 'wait', label: `강 쪽을 향해 하룻밤 등불을 켜 둔다`, sub: '모두 사기 +1 · 마을 사람들 눈에 띈다(버스 검문 위험 ▲)' },
+    { id: 'pass', label: `${nm}의 이름을 한 번씩 불러 본다`, sub: '사기 −1(모두) · 아무것도 바뀌지 않는다' },
+    { id: 'empty', label: `${nm}의 자리를 비워 두고 정류장으로 간다`, sub: '사기 −1 · 버스표 한 장 몫을 접어 둔다' },
+  ];
   if (G.where === 'room') return [
     { id: 'wait', label: '하루 더 그 집 근처에서 기다린다', sub: '모두 기력 −1 · 마을 사람들 눈에 띈다(버스 검문 위험 ▲)' },
     { id: 'pass', label: '그 집 앞을 한 번 더 지나간다', sub: '한 사람 기력 −1 · 문은 열리지 않을 것이다' },
@@ -374,7 +382,17 @@ export function griefOptions(run) {
 export function chooseGrief(run, id) {
   const A = run.after, G = A.grief, ms = far(run);
   const nm = G.names ? G.names.join(', ') : G.who.name;
-  const b = { id: 'grief', art: G.where === 'room' ? 'cx_empty_place' : 'cx_bus_road', title: '멈춤', text: [], ok: true };
+  const b = { id: 'grief', art: G.where === 'room' || G.where === 'far' ? 'cx_empty_place' : 'cx_bus_road', title: '멈춤', text: [], ok: true };
+  if (G.where === 'far') {
+    if (id === 'wait') { A.exposed = true; for (const m of ms) chg(run, 'mor', 1, m); b.text.push('창가에 작은 등불을 밤새 켜 두었다. 강 저편에서는 아무 불빛도 답하지 않았다.'); }
+    else if (id === 'pass') { for (const m of ms) chg(run, 'mor', -1, m); b.text.push(`${nm}. 한 사람씩 낮게 불렀다. 대답은 없었다.`); }
+    else { for (const m of ms) chg(run, 'mor', -1, m); b.text.push(`${nm}의 몫으로 지폐 한 장을 접어 주머니 깊이 넣었다.`); }
+    run.afterGrief = { where: 'far', names: nm, choice: id, text: b.text[0] };
+    (run.griefChoices = run.griefChoices || []).push({ turn: run.turn, text: `건너편에서 ${nm}의 소식을 듣고 — ${b.text[0]}` });
+    b.basis = '결과는 바뀌지 않는다 — 그래도 셈하지 않고 넘어갈 수는 없었다';
+    A.beats.push(b); A.grief = null; A.step = 'arrive';
+    return b;
+  }
   if (id === 'wait') {
     for (const m of ms) chg(run, 'hp', -1, m);
     if (G.where === 'room') { A.exposed = true; b.text.push('하루를 더 그 골목 끝에서 보냈다. 문은 한 번도 열리지 않았다.', '저녁에 이웃 여자가 우리를 오래 보고 지나갔다.'); }

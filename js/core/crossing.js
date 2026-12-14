@@ -98,7 +98,7 @@ export const REF = { bank: 0.08, ice: 0.12 };
 const PAST = { '낮음': '거의 위험하지 않았다', '보통': '조금 위험했다', '위험': '위험했다', '매우 위험': '매우 위험했다' };
 // ok: 결과(true 무사 / false 걸림 / null 미정). 단계와 결과가 어긋나면 그대로 말한다("낮은 위험이었지만 —").
 export function basisText(factors, p, past = true, ok = null) {
-  const fs = factors.map(f => f.dir ? `${f.dir > 0 ? '▲' : '▼'} ${f.t}(위험 ${f.size} ${f.dir > 0 ? '키움' : '줄임'})` : f.t);
+  const fs = factors.map(f => f.dir ? `${f.dir > 0 ? (f.size === '크게' ? '▲▲' : '▲') : (f.size === '크게' ? '▼▼' : '▼')} ${f.t}(위험 ${f.size} ${f.dir > 0 ? '키움' : '줄임'})` : f.t);
   const w = riskWord(p);
   let tail = past ? `종합: ${PAST[w]}` : `종합: ${w}`;
   if (past && ok === false && (w === '낮음' || w === '보통')) tail = `종합: ${w === '낮음' ? '낮은' : '보통'} 위험이었지만 — 운이 나빴다`;

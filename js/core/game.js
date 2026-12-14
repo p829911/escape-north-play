@@ -202,7 +202,7 @@ function resolve(run, m, cmd, arg) {
     run.cur.calm = run.cur.calm || {};
     const dw = run.cur.calm[loc] ? null : chg(run, `watch.${loc}`, -1);
     if (dw) run.cur.calm[loc] = true;
-    line(run, { who: m, text: `${J(m.name, '는', '은')} ${loc === 'river' ? lodgingName(run) : REGIONS[loc].hide}에서 숨죽여 지냈다.`, d: [dh, chg(run, 'mor', 1, m), dw], why: (RG.note && dh ? `쉬어서 기력 +${RG.hp}${RG.note} · ` : '') + (dw ? '움직이지 않으면 사람들 눈에서 멀어진다' : '이달 감시는 이미 한 칸 내려갔다(가만히 있어 내려가는 감시는 달에 −1까지)') });
+    line(run, { who: m, text: `${J(m.name, '는', '은')} ${loc === 'river' ? lodgingName(run) : REGIONS[loc].hide}에서 숨죽여 지냈다.`, d: [dh, chg(run, 'mor', 1, m), dw], why: [RG.note && dh ? `쉬어서 기력 +${dh.amt}${dh.amt < RG.hp ? '(최대 5)' : ''}${RG.note}` : '', dw ? '움직이지 않으면 사람들 눈에서 멀어진다(가만히 있어 내려가는 감시는 달에 −1까지)' : ''].filter(Boolean).join(' · ') });
     m.restedThisMonth = true;
   } else if (cmd === 'work' || cmd === 'smuggle') {
     const smug = cmd === 'smuggle';

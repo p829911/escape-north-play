@@ -21,7 +21,8 @@ export function finalizeCallbacks(run) {
 export function endLine(run) {
   const end = run.end?.kind;
   const lostAll = run.members.filter(m => m.status === 'lost');
-  const riverLost = lostAll.filter(m => !/버스|일자리/.test(m.lostWhy || ''));
+  const watchLost = lostAll.filter(m => /불려|감시가/.test(m.lostWhy || ''));
+  const riverLost = lostAll.filter(m => !/버스|일자리|불려|감시가/.test(m.lostWhy || ''));
   const busLost = lostAll.filter(m => /버스/.test(m.lostWhy || ''));
   const roomLost = lostAll.filter(m => /일자리/.test(m.lostWhy || ''));
   const crossedAll = run.members.filter(m => m.crossedTurn != null);
@@ -32,7 +33,7 @@ export function endLine(run) {
     const bh = behind.length ? ` ${behind.join(', ')}${J(behind[behind.length - 1], '는', '은').slice(-1)} 아직 강 저편에 있다.` : '';
     const nm = arr => arr.map(m => m.name).join(', ') + J(arr[arr.length - 1].name, '는', '은').slice(-1);
     let first;
-    if (riverLost.length) first = `강은 짧았지만, 모두가 건너지는 못했다. ${nm(riverLost)} 강가에서 돌아오지 않았다.${busLost.length ? ` ${nm(busLost)} 건넌 뒤 버스에서 내려졌다.` : ''}${roomLost.length ? ` ${nm(roomLost)} 건너편 공짜 방에서 따로 데려가졌다.` : ''}`;
+    if (riverLost.length || watchLost.length) first = `강은 짧았지만, 모두가 건너지는 못했다.${riverLost.length ? ` ${nm(riverLost)} 강가에서 돌아오지 않았다.` : ''}${watchLost.length ? ` ${nm(watchLost)} 물안에서 불려 가 돌아오지 않았다.` : ''}${busLost.length ? ` ${nm(busLost)} 건넌 뒤 버스에서 내려졌다.` : ''}${roomLost.length ? ` ${nm(roomLost)} 건너편 공짜 방에서 따로 데려가졌다.` : ''}`;
     else if (busLost.length || roomLost.length) first = `${crossedAll.length === run.members.length && crossedAll.length > 1 ? `${['', '', '둘', '셋', '넷'][crossedAll.length] || '모두'} 다 강은 건넜다` : '강은 건넜다'}. 그러나 도시에 다 닿지는 못했다.${busLost.length ? ` ${nm(busLost)} 버스에서 내려졌다.` : ''}${roomLost.length ? ` ${nm(roomLost)} 건너편 공짜 방에서 따로 데려가졌다.` : ''}`;
     else first = harsh ? '강은 건넜다. 강은 그 값을 몸에 남겼다.' : '강은 생각보다 짧았다. 다음은 신분 없이 사는 날들이다 — 들키면 다시 강 건너로 보내진다.';
     const bus = run.after?.done && !busLost.length ? ' 버스는 검문을 지나 도시로 들어갔다.' : '';

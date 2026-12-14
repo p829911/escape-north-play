@@ -302,7 +302,7 @@ function planModal() {
     <div class="prow"><h4>곳</h4><div class="seg posts">${POSTS.map(p => { const marks = d.night != null ? hypMarks(run, nights[d.night], p.id) : []; const hz = hazardAt(run, p.id); const pr = d.night != null ? planRisk(run, { ...d, post: p.id }) : null; return `<button class="sg ${d.post === p.id ? 'on' : ''}" data-act="pp" data-v="${p.id}"><b>${p.name} · ${p.place}</b><span>${ICE_WORD[m0.ice]}: ${run.iceInfo[run.turn] || d.method === 'guide' ? hazWord(hz) : '? 모른다'}${d.method === 'bribe' && p.id === run.rules.guardPost ? ' · 매수한 경비병의 초소' : ''}</span>${marks.map(x => `<em class="hm hm-${x.kind}">${x.text}</em>`).join('')}${pr ? `<em class="lv lv-${lvCls(pr.level)}">예상 ${pr.level}</em>` : ''}</button>`; }).join('')}</div></div>`}
     ${(() => { const pr = broker ? null : planRisk(run, d); if (!pr) return `<p class="fine">날과 곳을 고르면 예상 위험(낮음·보통·위험·매우 위험)과 그 이유가 보인다.</p>`;
       const mark = f => f.dir ? (f.dir > 0 ? (f.size === '크게' ? '▲▲ ' : '▲ ') : (f.size === '크게' ? '▼▼ ' : '▼ ')) : '· ';
-      const li = f => `<li class="${f.dir > 0 ? 'up' : f.dir < 0 ? 'down' : ''} ${f.leak ? 'leak' : ''} ${f.fact ? 'fact' : ''}">${mark(f)}${f.fact ? '<b class="conf">확인됨</b> ' : f.hyp ? '<b class="hypb">내 가설</b> ' : f.trust ? '<b class="hypb">내 판단</b> ' : ''}${esc(f.t)}${f.dir ? ` <small>(위험을 ${f.size} ${f.dir > 0 ? '키움' : '줄임'})</small>` : f.small ? ' <small>(영향 작음)</small>' : ''}</li>`;
+      const li = f => `<li class="${f.dir > 0 ? 'up' : f.dir < 0 ? 'down' : ''} ${f.leak ? 'leak' : ''} ${f.fact ? 'fact' : ''}">${mark(f)}${f.fact ? '<b class="conf">확인됨</b> ' : f.hyp ? '<b class="hypb">내 가설</b> ' : f.trust ? '<b class="hypb">내 판단</b> ' : ''}${esc(f.hyp ? f.t.replace('강둑 기본: 내 가설: ', '강둑 기본: ') : f.t)}${f.dir ? ` <small>(위험을 ${f.size} ${f.dir > 0 ? '키움' : '줄임'})</small>` : f.small ? ' <small>(영향 작음)</small>' : ''}</li>`;
       const top = [...pr.factors].filter(f => f.dir).sort((a, b) => Math.abs(b.delta || 0) - Math.abs(a.delta || 0)).slice(0, 3);
       return `<div class="riskbox lv-${lvCls(pr.level)}"><h4>예상 위험: <b>${pr.level}</b>${pr.ifWrong ? ` <small>(가설이 틀리면 ${pr.ifWrong})</small>` : ''}${pr.ifTrustWrong ? ` <small>(믿음이 틀리면 ${pr.ifTrustWrong})</small>` : ''}</h4>
         <p class="who-risk">단계마다 쌓인다: ${pr.stages.map(x => `${x.name} <em class="lv lv-${lvCls(x.word)}">${x.word}</em>`).join(' · ')}</p>
@@ -394,7 +394,7 @@ function revealScreen() {
     <div class="art dim" style="background-image:url(${img('beat_far')})"></div><div class="grain"></div>
     <div class="wrap">
       <h2 class="serif">그 강의 규칙</h2>
-      <p class="lead">${(() => { const c = run.crossings.find(x => x.crossed.length); return c ? `${nightLabel(c.turn, c.night)} · ${c.plan.method === 'broker' ? '브로커 길' : POSTS[c.plan.post].place}. 건너고 나서야 알게 된 것들.` : '아무도 강을 건너지 못했다. 끝나고 나서야 알게 된 것들.'; })()}</p>
+      <p class="lead">${(() => { const cs = run.crossings.filter(x => x.crossed.length); return cs.length ? `${cs.map(c => `${nightLabel(c.turn, c.night)} · ${c.plan.method === 'broker' ? '브로커 길' : POSTS[c.plan.post].place}`).join(' / ')}. 건너고 나서야 알게 된 것들.` : '아무도 강을 건너지 못했다. 끝나고 나서야 알게 된 것들.'; })()}</p>
       <div class="rv-rules">${R.rules.map(r => `<div class="rv ${r.mine ? (r.right ? 'right' : 'wrong') : 'none'}"><span class="hk">${{ gap: '빈틈', cairn: '돌탑', surge: '증원', dog: '개' }[r.kind]}</span><p class="serif truth">${esc(r.truth)}</p><p class="mine">${r.mine ? `내 가설: ${esc(r.mine)} — <b>${r.right ? '맞았다' : r.half ? (r.blankF ? '초소는 맞았다(조건은 비워 둠)' : '초소는 맞았다(조건은 틀림)') : '틀렸다'}</b>` : '가설을 세우지 않았다'}</p></div>`).join('')}</div>
       ${R.leaks.length ? `<h3 class="serif">새어 나간 날짜</h3><ul class="plain">${R.leaks.map(l => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}
       <h3 class="serif">사람들</h3>
@@ -473,7 +473,7 @@ function afterScreen() {
   else if (A.step === 'bus') act = `<h4 class="ask serif">제복이 버스에 올라탄다. 손전등이 좌석을 하나씩 훑는다.</h4>${busPreviewHtml(run, A)}${busOptions(run).map(o => `<button class="btn" data-act="afbus" data-v="${o.id}">${esc(o.label)}<small>${esc(o.sub)} · <em class="lv lv-${lvCls(o.level)}">예상 ${o.level}</em></small></button>`).join('')}`;
   else act = `<button class="btn" data-act="afdone">여정 돌아보기</button>`;
   const rail = ['건너편', '숨을 곳', '정류장', '버스 검문'];
-  const cur = { arrive: 0, hide: 1, trap: 1, prep: 2, bus: 3, kid: 3, grief: A.step === 'prep' ? 1 : 3 }[b.id] ?? 0;
+  const cur = { arrive: 0, hide: 1, trap: 1, prep: 2, bus: 3, kid: 3, grief: A.step === 'prep' ? 1 : A.step === 'arrive' ? 0 : 3 }[b.id] ?? 0;
   return `<section class="screen cross after ${b.ok === false ? 'caught' : ''}">
     <div class="art beat" style="background-image:url(${img(b.art)})"></div><div class="grain"></div>
     <div class="beats-rail">${rail.map((n, i) => `<span class="${i <= cur ? 'done' : ''} ${i === cur ? 'now' : ''}">${n}</span>`).join('')}</div>
