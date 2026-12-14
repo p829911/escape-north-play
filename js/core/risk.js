@@ -57,7 +57,22 @@ export const STATE_LINE = { empty: '빈 초소', cairn: '돌탑(사람이 보지
 
 // ---------- 이달 초 상태(계획과 판정의 공통 입력) ----------
 export function snapMonth(run) {
-  run.monthStart = { turn: run.turn, watch: { ...run.watch }, items: { ...run.items }, ice: !!run.iceInfo[run.turn], ferryMet: run.people.ferry.met > 0, patrol: run.patrolTold && run.patrolTold.turn < run.turn ? { ...run.patrolTold } : null, hp: Object.fromEntries(run.members.map(m => [m.id, m.hp])) };
+  run.monthStart = { turn: run.turn, watch: { ...run.watch }, items: { ...run.items }, ice: !!run.iceInfo[run.turn], ferryMet: run.people.ferry.met > 0, patrol: run.patrolTold && run.patrolTold.turn < run.turn ? { ...run.patrolTold } : null, claims: (run.patrolAsks || []).filter(a => a.said && a.turn < run.turn).map(a => ({ ...a })), hp: Object.fromEntries(run.members.map(m => [m.id, m.hp])) };
+}
+// 누설 기록으로 밀고자가 아님이 확정된 사람: 조용한 달(흘림 없음)에 '거처를 아는 사람' 목록에 있었다(밀고자는 안 흘리는 달이 없다 — 수첩 규칙)
+export const clearedByLog = (run, pid) => (run.leakLog || []).filter(x => !x.leak && !x.scatter && (x.knew || []).includes(pid)).map(x => x.turn);
+// 계획 화면에서 고를 수 있는 순찰 시간(사람별 마지막 말) — 이달 초까지 들은 것만, 거짓으로 드러난 것은 표시만 하고 고르지 못한다
+export function patrolOptions(run) {
+  const by = new Map(); for (const c of snap(run).claims || []) by.set(c.pid, c);
+  return [...by.values()].map(c => ({ ...c, isFalse: run.patrolKnown?.[c.pid] === 'false', isTrue: run.patrolKnown?.[c.pid] === 'true', mark: run.people[c.pid].mark, cleared: clearedByLog(run, c.pid).length > 0 }));
+}
+// 계획이 쓰는 순찰 시간: 플레이어가 고른 출처(d.patrolFrom) — 안 골랐으면 수첩 표시가 기본값(믿음·누설로 확정 > 모름 > 의심, 같으면 최근)
+export function patrolPick(run, d = null) {
+  if (d && d.patrolFrom === 'none') return null;
+  const opts = patrolOptions(run).filter(o => !o.isFalse);
+  if (d && d.patrolFrom) { const o = opts.find(x => x.pid === d.patrolFrom); if (o) return o; }
+  const rank = o => o.isTrue || o.mark === 'trust' || o.cleared ? 0 : o.mark === 'doubt' ? 2 : 1;
+  return [...opts].sort((a, b) => rank(a) - rank(b) || b.turn - a.turn)[0] || null;
 }
 export function snap(run) {
   if (!run.monthStart || run.monthStart.turn !== run.turn) snapMonth(run);
@@ -121,7 +136,8 @@ export function assumedState(run, night, p, method) {
   if (h.gap?.p === p && h.gap.f) return { state: 'one', note: `내 가설: ${name}가 비는 건 ${FEATURES[h.gap.f].short} 밤뿐 — 이 밤엔 경비 하나`, src: 'hyp' };
   return { state: 'one', note: `${name} 경비는 모른다 — 평소처럼 경비 하나로 본다`, src: null };
 }
-export const leakExp = (run, pid) => { const pp = run.people[pid]; if (pp.discredited != null) return 0; if (pp.mark === 'trust') return 0; if (pp.mark === 'doubt') return 0.9; return 0.25; };
+export const leakExp = (run, pid) => { const pp = run.people[pid]; if (pp.discredited != null) return 0; if (pp.mark === 'trust') return 0; if (pp.mark === 'doubt') return 0.9; if (clearedByLog(run, pid).length) return 0; return 0.25; };
+const trustNote = (run, pid, wrongWord) => { const pp = run.people[pid], cl = clearedByLog(run, pid); return pp.mark === 'trust' ? ` · 내 판단: 믿음(틀렸다면 ${wrongWord})` : pp.mark === 'doubt' ? ' · 내가 의심하는 사람' : cl.length ? ` · 누설 기록: ${cl.map(t => MONTHS[Math.min(t, MONTHS.length - 1)].num + '월').join('·')} 조용한 달에 거처를 알았다 — 밀고자가 아니다` : ' · 믿을 만한지 모른다'; };
 
 // ---------- 요인 목록(계획·판정 공통) ----------
 // view: { truth: false } 계획 / { truth: true, choice, push, leaker, decoyed } 판정
@@ -174,12 +190,13 @@ export function buildFactors(run, d, view = {}) {
   if (run.flags.pathFrom && run.flags.pathPost === p && d.method !== 'broker') add({ key: 'bank.path', stage: 'bank', mul: 0.5, t: `숨은 길: 둑 아래 갈대 수로(${PEOPLE[run.flags.pathFrom].name}에게 들었다)` });
   // 교대 체계 변경 뒤: 새 순찰 시간(사람에게서만 듣는다 · 밀고자는 거짓 시간)
   if (run.patrol && run.turn >= run.patrol.turn) {
-    const PT = S.patrol;
+    const PT = patrolPick(run, d);
+    const nOpt = patrolOptions(run).length;
     if (hired) add({ key: 'bank.patrol', stage: 'bank', addB: 0, t: `새 교대 순찰 시간 — ${d.method === 'guide' ? '어부' : '브로커'}가 안다` });
-    else if (!PT) add({ key: 'bank.patrol', stage: 'bank', addB: PATROL, t: `새 교대 순찰 시간을 모른다 — ${MONTHS[run.patrol.turn].num}월에 바뀐 순찰이 언제 둑을 지나는지 모른 채 내려간다(관찰로는 알 수 없다 · 물안 사람에게 물어야 안다)` });
+    else if (!PT) add({ key: 'bank.patrol', stage: 'bank', addB: PATROL, t: nOpt ? `새 교대 순찰 시간 — ${d.patrolFrom === 'none' ? '들은 말을 아무것도 믿지 않고' : '들은 시간이 모두 거짓으로 드러나'} 모를 때처럼 내려간다(관찰로는 알 수 없다)` : `새 교대 순찰 시간을 모른다 — ${MONTHS[run.patrol.turn].num}월에 바뀐 순찰이 언제 둑을 지나는지 모른 채 내려간다(관찰로는 알 수 없다 · 물안 사람에게 물어야 안다)` });
     else {
-      const pp = run.people[PT.pid], nm = PEOPLE[PT.pid].name, L = leakExp(run, PT.pid);
-      add({ key: 'bank.patrol', stage: 'bank', addB: PATROL * L, t: `새 교대 순찰 시간: ${nm}에게 들었다(${MONTHS[PT.turn].num}월 · "${PT.said}") — 그 틈에 내려간다${pp.mark === 'trust' ? ' · 내 판단: 믿음(틀렸다면 거짓 시간)' : pp.mark === 'doubt' ? ' · 내가 의심하는 사람 — 거짓 시간일 수 있다' : ' · 믿을 만한지 모른다(밀고자라면 거짓 시간)'}`, leak: true, trust: pp.mark === 'trust', patrolF: true });
+      const pp = run.people[PT.pid], nm = PEOPLE[PT.pid].name, L = PT.isTrue ? 0 : leakExp(run, PT.pid);
+      add({ key: 'bank.patrol', stage: 'bank', addB: PATROL * L, t: `새 교대 순찰 시간: ${nm}에게 들은 말을 쓴다(${MONTHS[PT.turn].num}월 · "${PT.said}") — 그 틈에 내려간다${PT.isTrue ? ' · 지난번 건넌 밤 맞았던 시간' : trustNote(run, PT.pid, '거짓 시간').replace(' · 내가 의심하는 사람', ' · 내가 의심하는 사람 — 거짓 시간일 수 있다').replace(' · 믿을 만한지 모른다', ' · 믿을 만한지 모른다(밀고자라면 거짓 시간)')}${nOpt > 1 ? ' · 다른 사람 말도 들었다(계획 화면에서 고른다)' : ''}`, leak: true, trust: pp.mark === 'trust', patrolF: true });
       if (view.truth) { const real = pp.informant ? PATROL : 0; if (Math.abs(real - PATROL * L) > 1e-9) F.push({ key: 'bank.patrol', stage: 'bank', addB: real, cat: 'hidden', t: real ? `${J(nm, '가', '이')} 알려 준 순찰 시간은 거짓이었다 — 그 시간에 순찰이 둑을 걸었다` : `${J(nm, '가', '이')} 알려 준 순찰 시간은 맞았다` }); }
     }
   }
@@ -192,7 +209,7 @@ export function buildFactors(run, d, view = {}) {
   for (const k of K.date) {
     const pp = run.people[k.pid];
     const L = leakExp(run, k.pid);
-    const t = `날을 아는 사람: ${k.name} — ${k.why}${pp.mark === 'trust' ? ' · 내 판단: 믿음(틀렸다면 매복)' : pp.mark === 'doubt' ? ' · 내가 의심하는 사람' : ' · 믿을 만한지 모른다'}`;
+    const t = `날을 아는 사람: ${k.name} — ${k.why}${trustNote(run, k.pid, '매복')}`;
     add({ key: 'bank.leak.' + k.pid, stage: 'bank', blend: L, t, leak: true, trust: pp.mark === 'trust' });
     if (view.truth) {
       const real = view.leaker === k.pid ? 1 : 0;
@@ -341,6 +358,8 @@ export function truthModel(run, d, view) {
     if (Math.abs(delta) < 0.01) { f.dir = 0; f.size = null; } else { f.dir = delta > 0 ? 1 : -1; f.size = Math.abs(delta) >= SIZE_BIG ? '크게' : '약간'; }
   }
   for (const f of extra) if (f.cat === 'choice' && f.key !== 'ice.choice') f.chosen = true;
+  // 내가 고른 것은 크기가 작아도 방향은 적는다('그래도 간다'에 ▲가 빠지던 문제)
+  for (const f of extra) if (f.cat === 'choice' && !f.dir && f.mul != null && Math.abs(f.mul - 1) > 0.02) { f.dir = f.mul > 1 ? 1 : -1; f.size = '약간'; }
   return { plan, M, real, hidden: extra.filter(f => f.cat === 'hidden'), chosen: extra.filter(f => f.cat === 'choice') };
 }
 const J = (w, a, b) => w + josa(w, a, b);

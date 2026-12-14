@@ -53,7 +53,10 @@ export function endLine(run) {
     const arrivedM = run.members.filter(m => m.status === 'ok' && m.loc === 'far');
     const kids = arrivedM.length && arrivedM.every(m => isYoung(m)) ? ` ${arrivedM.map(m => m.name).join(', ')}${J(arrivedM[arrivedM.length - 1].name, '는', '은').slice(-1)} 어른 없이 도시 끝에 닿았다. 잘 때마다 곁에 자리 하나를 비워 두었다.` : '';
     const tg = run.cb.together?.payOk ? ' 기철은 끝까지 명수와 같은 걸음으로 걸었다.' : '';
-    return `${first}${bh}${st}${kids}${tg}${letter}${bus}`;
+    // 업어 줄 사람 없이 닿은 사람: 그 처지가 끝에 남는다
+    const rider = arrivedM.find(m => m.traits.includes('carried'));
+    const rd = rider && !arrivedM.some(m => m !== rider && m.stats.str >= 4) ? (() => { const h = arrivedM.filter(m => m !== rider && !isYoung(m)); return h.length ? ` ${J(rider.name, '는', '은')} ${h.map(m => m.name).join(', ')}의 어깨에 기대 도시 끝 셋방까지 하루를 걸었다. 업어 줄 등이 없는 길이었다 — 가진 돈 ${run.money}장.` : ` ${J(rider.name, '는', '은')} 업어 줄 사람 없이 도시 끝에 닿았다 — 가진 돈 ${run.money}장.`; })() : '';
+    return `${first}${bh}${st}${kids}${tg}${rd}${letter}${bus}`;
   }
   const st = run.flags.stayed && !run.flags.stayed.reunited ? ` ${run.flags.stayed.name}에게 한 "꼭 데리러 오겠다"는 약속은 아직 지키지 못했다.` : '';
   if (end === 'summer') return (crossedAll.length ? '여름이 끝났다. 강 이쪽에 남은 사람들의 여정은 여기서 멈췄다.' : '여름이 끝나도록 강은 그대로였다. 아무도 건너지 못했다.') + st;

@@ -221,7 +221,7 @@ export function busRisk(run, prep, choice = null) {
     if (m.traits.includes('crutch')) { if (ch === 'crutch') { papers *= 0.3; speech *= 0.3; } else { look += 0.02; if (cover.look === 'ok') cover.look = 'part'; why.look = (why.look ? why.look + ' · ' : '') + '목발이 눈에 띈다'; } }
     else if (ch === 'crutch') speech *= 0.7;
     // 업혀 타는 노인은 눈에 띈다(증언 #13·14)
-    if (m.traits.includes('carried')) { look += 0.025; if (cover.look === 'ok') cover.look = 'part'; why.look = (why.look ? why.look + ' · ' : '') + '업혀서 오른다 — 눈에 띈다'; }
+    if (m.traits.includes('carried')) { look += 0.025; if (cover.look === 'ok') cover.look = 'part'; why.look = (why.look ? why.look + ' · ' : '') + (ms.some(x => x !== m && x.stats.str >= 4) ? '업혀서 오른다 — 눈에 띈다' : '업어 줄 사람 없이 부축받아 오른다 — 눈에 띈다'); }
     const p = clamp((papers + look + speech) * ctx, 0.004, 0.8);
     // 말투 칸의 이유: 실제로 이 사람에게 걸린 것만(아이에겐 밤샘 연습이 안 걸린다 · 옆자리는 그 사람에게만)
     if (!hasAccent(m)) { const rs = [run.info?.accent?.includes(m.id) && !kid ? '미리 익힌 말투' : null, prep.practice && !kid ? '밤새 연습' : null, pair && pair.shaky === m ? `${pair.calm.name}${josa(pair.calm.name, '가', '이')} 옆에서 대신 대답` : null, m.stats.calm >= 4 ? '침착' : null].filter(Boolean); if (rs.length && cover.speech !== 'bad') why.speech = rs.join(' + '); }
@@ -325,6 +325,8 @@ export function chooseBus(run, id) {
     const guardian = kid ? guardianOf(run, kid, left) : null;
     b.text.push(`${names(caught)}${josa(caught[caught.length - 1].name, '는', '은')} 버스에서 내려졌다. ${kid && guardian ? `제복이 ${kid.name}의 손목을 잡고 있다. 버스는 아직 서 있다.` : left.length ? '버스가 다시 움직였다.' : '버스는 빈 자리를 싣고 떠났다.'}`);
     if (kid && guardian) A.kidCase = { kid: kid.id, guardian: guardian.id };
+    // 업어 주던 사람이 내려졌다: 업혀야 하는 사람의 처지를 함께 적는다
+    { const rider = left.find(x => x.traits.includes('carried')); const carrierGone = caught.find(x => x.stats.str >= 4); if (rider && carrierGone && !left.some(x => x !== rider && x.stats.str >= 4)) { const helper = left.find(x => x !== rider && !kidOf(x)); b.text.push(`${J(rider.name, '는', '은')} ${carrierGone.name}의 등에서 내려져 ${helper ? `${helper.name}의 어깨에 기대` : '혼자'} 창가에 앉았다. 이제 업어 줄 등이 없다.`); A.riderLeft = { rider: rider.id, helper: helper?.id || null, carrier: carrierGone.name }; } }
     // 원인: 잡힌 사람에게서 막지 못한 검사
     const W = { papers: { bad: '표가 없었다', part: '표는 있었지만 신분을 물었다' }, look: { bad: '옷이 눈에 띄었다', part: '고쳐 입은 옷이 가까이서 티가 났다' }, speech: { bad: '말투가 드러났다', part: '짧은 대답에서 말투가 조금 샜다' } };
     // 고른 전술까지 반영한 실제 몫이 큰 검사부터(말을 안 하는 전술을 골랐으면 말투가 앞에 오지 않는다)
@@ -423,6 +425,7 @@ export function chooseGrief(run, id) {
   if (id === 'wait') {
     for (const m of ms) chg(run, 'hp', -1, m);
     if (G.where === 'room') { A.exposed = true; b.text.push('하루를 더 그 골목 끝에서 보냈다. 문은 한 번도 열리지 않았다.', '저녁에 이웃 여자가 우리를 오래 보고 지나갔다.'); }
+    else if (A.riderLeft) { const rd = ms.find(x => x.id === A.riderLeft.rider), hp = ms.find(x => x.id === A.riderLeft.helper); b.text.push(hp ? `다음 정류장에서 내렸다. ${J(hp.name, '는', '은')} ${J(rd.name, '를', '을')} 정류장 의자에 앉혀 두고 혼자 왔던 길을 되짚어 걸었다. 검문소 앞에는 아무도 없었다.` : `다음 정류장에서 내렸다. ${J(rd.name, '는', '은')} 정류장 의자에 앉아 해가 질 때까지 왔던 길 쪽만 보았다.`, hp ? `해가 질 무렵 돌아와 ${rd.name}의 팔을 어깨에 걸고, 마지막 버스에 올랐다.` : '마지막 버스가 왔을 때 차장이 내려와 팔을 받쳐 태워 주었다.'); }
     else b.text.push('다음 정류장에서 내려 왔던 길을 걸었다. 검문소 앞에는 아무도 없었다.', '해가 질 때까지 길가에 서 있다가, 마지막 버스를 탔다.');
   } else if (id === 'pass') {
     const m = [...ms].sort((a, b) => b.stats.str - a.stats.str)[0];

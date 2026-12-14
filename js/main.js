@@ -1,13 +1,13 @@
 // UI: 화면 그리기와 입력. 규칙·수치는 core/*에 있다.
 import { PRESETS, REGIONS, POSTS, FEATURES, MONTHS, STATS, TRAITS, ITEMS, PEOPLE, HAZARD, ICE_WORD, LAST_TURN, RIVER_GUIDE, DEADLINE, monthsLeft, SNOW_GROUND, ageOf } from './core/data.js';
-import { watchForecast, WATCH_RULE, preMonthEvent, newRun, endMonth, closeMonth, rollEvent, applyEventChoice, nextMonth, alive, at, memberById, month, monthName, commandsFor, setCommand, serviceAvail, prepCost, hypMarks, checkEnd, J, talkative, setLodging, farNote, choiceOk } from './core/game.js';
+import { isBigLine, reportOrder, foodForecast, farMoney, contactAsks, ASK_NAME, patrolClaims, serializeRun, deserializeRun, watchForecast, WATCH_RULE, preMonthEvent, newRun, endMonth, closeMonth, rollEvent, applyEventChoice, nextMonth, alive, at, memberById, month, monthName, commandsFor, setCommand, serviceAvail, prepCost, hypMarks, checkEnd, J, talkative, setLodging, farNote, choiceOk } from './core/game.js';
 import { knowers, lodgingAvail, LODGING, hostOf } from './core/knowledge.js';
 import { GIFTS, giftReady } from './core/people.js';
 import { nightLabel, STATE_WORD, recordFits } from './core/rules.js';
 import { EVENTS, evArt } from './core/events.js';
-import { startCrossing, stepCrossing, methodAvail, canCross, reveal, METHODS, planRisk, journeyMissed, journeyAvoided, partialReveal, hazWord, hazardAt } from './core/crossing.js';
+import { startCrossing, stepCrossing, methodAvail, canCross, reveal, METHODS, planRisk, journeyMissed, journeyAvoided, partialReveal, hazWord, hazardAt, journeyHiddenLeaks } from './core/crossing.js';
 import { seasonArt, mapArt } from './core/art.js';
-import { sizeTail } from './core/risk.js';
+import { sizeTail, patrolOptions, patrolPick, clearedByLog } from './core/risk.js';
 import { afterStart, hideOptions, chooseHide, trapOptions, chooseTrap, prepState, prepCostOf, busRisk, choosePrep, busOptions, chooseBus, griefOptions, chooseGrief, kidOptions, chooseKid } from './core/after.js';
 import { cbList } from './core/callbacks.js';
 import { endLine, finalizeCallbacks } from './core/ending.js';
@@ -20,7 +20,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const img = a => `assets/${a}.jpg`;
 // 엔딩 그림: 무리마다 따로(모두 닿았으면 그 무리 그림, 한 사람만 닿았으면 혼자 선 그림)
 const endArt = (run, arrived) => arrived.length >= 2 ? `end_${run.preset}` : 'city_edge';
-const G = { run: null, screen: 'title', modal: null, sel: null, step: null, cs: null, page: 0, tab: 'records', planDraft: null, toast: null, presetSel: 0 };
+const G = { run: null, screen: 'title', modal: null, over: null, sel: null, step: null, cs: null, page: 0, tab: 'records', planDraft: null, toast: null, presetSel: 0 };
 window.__g = { G, newRun, alive, endMonth };
 
 const CMD_NAME = { signal: '둑에서 신호', hush: '입막음', scatter: '흩어짐', observe: '강가 관찰', rumor: '소문 듣기', work: '일', smuggle: '밀수 짐', prepare: '준비', contact: '접촉', rest: '숨기·쉬기', move: '이동', cross: '건너기' };
@@ -59,7 +59,8 @@ function titleScreen() {
       <p class="lead serif">한 무리를 이끌고 강을 건넌다.<br>한 달에 한 번 명령하고, 관찰을 모아 규칙과 사람을 읽는다.</p>
       <p class="deadline-note">10월에 떠난다 · ${DEADLINE}(9달). ${RIVER_GUIDE}.</p>
       <div class="title-actions">
-        <button class="btn" data-act="choose">무리를 고른다</button>
+        ${hasSave() ? `<button class="btn" data-act="resume">이어하기 <small>${esc(saveLabel())}</small></button>` : ''}
+        <button class="btn" data-act="choose">${hasSave() ? '새로 시작 — 무리를 고른다' : '무리를 고른다'}</button>
         ${mem.length ? `<button class="btn quiet" data-act="wall">기억 벽 (${mem.length})</button>` : ''}
       </div>
       <p class="fine">가상의 나라와 합성 인물. 여러 탈출 증언의 반복되는 구조만 빌렸다.</p>
@@ -106,7 +107,7 @@ function mainScreen() {
       <div class="watchchip">${['home', 'river'].filter(r => at(run, r).length).map(r => `<span class="${run.watch[r] >= 8 ? 'hot' : run.watch[r] >= 5 ? 'warm' : ''}">감시 ${REGIONS[r].name} <b>${run.watch[r]}</b>/10</span>`).join('')}</div>
       <div class="tools"><button class="tbtn mutebtn ${isMuted() ? 'off' : ''}" data-act="mute" aria-label="${isMuted() ? '소리 켜기' : '소리 끄기'}">${isMuted() ? '소리 꺼짐' : '소리'}</button><button class="tbtn" data-act="notebook">수첩 <span class="badge">${run.records.length + run.rumors.length + Object.values(run.people).reduce((s, p) => s + p.clues.length, 0)}</span></button></div>
     </header>
-    <div class="body" ${G.modal ? 'inert' : ''}>
+    <div class="body" ${G.modal || G.over ? 'inert' : ''}>
       <div class="mapcol">
         <div class="map" role="img" aria-label="지역 지도">
           <div class="map-img" style="background-image:url(${img(mapArt(run.turn))})"></div>
@@ -146,6 +147,7 @@ function mainScreen() {
       </div>
     </div>
     ${G.modal ? modalHtml() : ''}
+    ${G.over ? overHtml() : ''}
   </section>`;
 }
 
@@ -154,7 +156,9 @@ function forecastHtml(run) {
   const F = watchForecast(run);
   const rows = Object.entries(F).map(([r, f]) => `<p class="fc fc-${f.fate.lv}"><b>이달 예상 감시(${REGIONS[r].name})</b> ${f.v0} → <b>${f.v1}</b> <small>(${f.parts.length ? f.parts.map(x => `${x.d > 0 ? '+' : '−'}${Math.abs(x.d)} ${esc(x.t)}`).join(' · ') : '변화 없음'}${f.maybe ? ` · ${esc(f.maybe)}` : ''})</small><br><span>이대로면 이달 말: ${esc(f.fate.text)}${f.fateIfLeak && f.fateIfLeak.lv !== f.fate.lv ? ` — 누설까지 겹치면: ${esc(f.fateIfLeak.text)}` : ''}</span></p>`).join('');
   const worst = Object.entries(F).sort((a, b) => ['ok', 'search', 'warn', 'risk', 'end'].indexOf(b[1].fate.lv) - ['ok', 'search', 'warn', 'risk', 'end'].indexOf(a[1].fate.lv))[0];
-  return rows ? `<details class="forecast fc-${worst[1].fate.lv}" ${WIDE() ? 'open' : ''}><summary>이달 예상 감시 ${Object.entries(F).map(([r, f]) => `${REGIONS[r].name} ${f.v0}→${f.v1}`).join(' · ')} — 이대로면: ${esc(worst[1].fate.text)}</summary>${rows}</details>` : '';
+  const FF = foodForecast(run);
+  const food = FF ? `<p class="fc ${FF.short ? 'fc-warn' : ''}"><b>이달 예상 식량</b> ${esc(FF.text)}</p>` : '';
+  return rows ? `<details class="forecast fc-${worst[1].fate.lv}" ${WIDE() ? 'open' : ''}><summary>이달 예상 감시 ${Object.entries(F).map(([r, f]) => `${REGIONS[r].name} ${f.v0}→${f.v1}`).join(' · ')} — 이대로면: ${esc(worst[1].fate.text)}${FF?.short ? ' · 식량이 모자란다' : ''}</summary>${rows}${food}</details>` : food;
 }
 // 모바일에서는 본 화면 카드 아래 패널을 접어 둔다(데스크톱은 펼침)
 const WIDE = () => window.innerWidth > 760;
@@ -171,7 +175,7 @@ function knowHtml(run, plan = null) {
     <p><span class="kk">우리가 물안에 있는 걸 아는 사람</span> ${K.here.length ? K.here.map(k => `<em class="kn ${run.people[k.pid].mark}">${esc(k.name)}</em> <small>(${esc(k.why)})</small>`).join(' · ') : '<span class="muted">없음</span>'}</p>
     <p><span class="kk">건널 날을 아는 사람</span> ${K.date.length ? K.date.map(k => `<em class="kn warnk ${run.people[k.pid].mark}">${esc(k.name)}</em> <small>(${esc(k.why)})</small>`).join(' · ') : '<span class="muted">없음</span>'}</p>
     ${run.keyPath && run.flags.firstArriveTurn != null ? `<p><span class="kk">숨은 길</span> ${run.flags.pathFrom ? `${esc(PEOPLE[run.flags.pathFrom].name)}에게 들었다 — ${POSTS[run.flags.pathPost].name} 둑 아래 갈대 수로 · 건너편 둘째 정류장(그 사람은 우리가 그 길로 갈 걸 안다)` : `아는 사람은 ${esc(PEOPLE[run.keyPath.holders[0]].name)} 아니면 ${esc(PEOPLE[run.keyPath.holders[1]].name)}(소문) — 둘 중 밀고자가 있을 수 있다. 접촉 › 숨은 길을 묻는다`}</p>` : ''}
-    ${run.patrol && run.turn >= run.patrol.turn - 1 ? `<p><span class="kk">새 교대 순찰 시간</span> ${run.patrolTold ? `${esc(PEOPLE[run.patrolTold.pid].name)}에게 들었다(${MONTHS[run.patrolTold.turn].num}월): "${esc(run.patrolTold.said)}"${(run.patrolAsks || []).some(a => a.said !== run.patrolTold.said) ? ' — 다른 사람은 다르게 말했다(수첩 › 소문)' : ''}` : `<span class="muted">아직 모른다 — ${MONTHS[run.patrol.turn].num}월부터 모르면 강둑 ▲▲ · 접촉 › 순찰 시간을 묻는다</span>`}</p>` : ''}
+    ${run.patrol && run.turn >= run.patrol.turn - 1 ? `<p><span class="kk">새 교대 순찰 시간</span> ${run.patrolTold ? `${esc(PEOPLE[run.patrolTold.pid].name)}에게 들었다(${MONTHS[run.patrolTold.turn].num}월): "${esc(run.patrolTold.said)}"${patrolClaims(run).some(a => a.said !== run.patrolTold.said) ? ` — 다르게 말한 사람: ${esc([...new Set(patrolClaims(run).filter(a => a.said !== run.patrolTold.said).map(a => PEOPLE[a.pid].name))].join(', '))}(계획 화면에서 어느 말을 믿을지 고른다)` : ''}` : `<span class="muted">아직 모른다 — ${MONTHS[run.patrol.turn].num}월부터 모르면 강둑 ▲▲ · 접촉 › 순찰 시간을 묻는다</span>`}</p>` : ''}
     ${Object.keys(run.people).filter(pid => run.people[pid].decoy != null && run.turn - run.people[pid].decoy <= 1).map(pid => `<p><span class="kk">역이용</span> ${esc(PEOPLE[pid].name)}에게 "${POSTS[run.people[pid].decoyPost ?? 0].name}로 간다"고 흘렸다(${MONTHS[run.people[pid].decoy].num}월) — 밀고자라면 매복이 ${POSTS[run.people[pid].decoyPost ?? 0].name}로 간다: 다른 초소로 건너면 경비가 준다 · ${POSTS[run.people[pid].decoyPost ?? 0].name}로 가면 매복</p>`).join('')}
     ${host ? `<p class="fine warn">${esc(J(PEOPLE[host].name, '는', '은'))} 숙소 주인이라 우리 준비를 볼 수 있다 → 건너는 달에 여기 묵으면 날을 알 수 있다. 막으려면 건너는 달에 숙소를 옮긴다(거짓 날짜는 주인에게는 안 먹힌다).</p>` : ''}
     <p class="fine">누설 규칙: 밀고자는 거처를 아는 달엔 반드시 흘린다(감시 +1, 수색대가 물자를 가져갈 수 있다). 장터에 나간 달(일·접촉·소문·밀수)이나 여관에 묵은 달엔 이름 모를 '장터 눈'도 가끔 흘린다 — 아무도 장터에 안 나간 달에 흘렸다면 목록 안의 누군가다. 날까지 알면 반드시 매복이다 — 그 사람의 길로 건너거나, 그 사람 집에서 준비할 때.</p></div>`;
@@ -200,17 +204,23 @@ function memberCard(m) {
 function argLabel(m) {
   const run = G.run;
   if (m.cmd === 'observe') return m.arg != null ? ` · ${run.nights[run.turn][m.arg].day}일 밤` : ' · 맡긴다';
-  if (m.cmd === 'contact') { const pid = m.arg?.pid; return pid ? ` · ${PEOPLE[pid].name}${m.arg.pid2 ? '·' + PEOPLE[m.arg.pid2].name : ''}${m.arg.req ? ' (부탁)' : m.arg.decoy ? ` (거짓 날짜: ${POSTS[m.arg.dpost ?? 0].name})` : m.arg.path ? ' (숨은 길)' : m.arg.patrol ? ' (순찰 시간)' : ''}` : ''; }
+  if (m.cmd === 'contact') { const A = contactAsks(m.arg); return A.length ? ' · ' + A.map(a => `${PEOPLE[a.pid].name}${a.ask === 'decoy' ? `(거짓 날짜: ${POSTS[m.arg.dpost ?? 0].name})` : a.ask ? `(${ASK_NAME[a.ask]})` : A.length > 1 ? '(단서)' : ''}`).join(' · ') : ''; }
   if (m.cmd === 'prepare') return m.arg ? ` · ${ITEMS[m.arg].name}` : '';
   if (m.cmd === 'move') return ' · 물안';
   return '';
 }
 
 // ---------------- 모달 ----------------
+// 모달 스택: 아래 모달(G.modal — 보고·사건·계획·명령)은 그대로 두고, 수첩은 위에 겹쳐 뜬다(G.over). 닫으면 아래로 돌아간다(사건 창이 사라지던 소프트락).
 function modalHtml() {
   const k = G.modal;
   const body = k === 'cmd' ? cmdModal() : k === 'notebook' ? notebookModal() : k === 'plan' ? planModal() : k === 'report' ? reportModal() : k === 'deadlast' ? deadLastModal() : '';
-  return `<div class="scrim" data-act="${k === 'report' || k === 'deadlast' ? '' : 'close'}"></div><div class="modal m-${k}" role="dialog" aria-modal="true">${body}</div>`;
+  return `<div class="scrim" data-act="${k === 'report' || k === 'deadlast' ? '' : 'close'}"></div><div class="modal m-${k}" role="dialog" aria-modal="${G.over ? 'false' : 'true'}" ${G.over ? 'inert' : ''}>${body}</div>`;
+}
+function overHtml() {
+  const k = G.over;
+  const body = k === 'notebook' ? notebookModal() : '';
+  return `<div class="scrim over" data-act="close"></div><div class="modal over m-${k}" role="dialog" aria-modal="true">${body}</div>`;
 }
 
 // 마지막 달인데 남은 사람 모두 일어나지 못하면: 명령 대신 한 장면으로 그 달을 압축하고 끝으로 간다
@@ -234,7 +244,7 @@ function cmdModal() {
   }
   if (G.step === 'person2') {
     const ids = REGIONS[m.loc].contacts.filter(x => x !== G.contactFirst);
-    return `<header class="mh"><img src="${img(m.art)}" alt="" width="48" height="48"><div><b class="serif">${m.name} — 한 사람 더</b><span>말주변이 좋아 이달에 한 사람을 더 만날 수 있다(두 사람이면 한 사람에 단서 하나씩). 먼저 만날 사람: ${PEOPLE[G.contactFirst].name}${G.contactOpt ? ` — ${({ req: '부탁', patrol: '순찰 시간을 묻는다', path: '숨은 길을 묻는다' })[G.contactOpt] || '거짓 날짜'}` : ''}.</span></div><button class="x" data-act="close" aria-label="닫기">×</button></header>
+    return `<header class="mh"><img src="${img(m.art)}" alt="" width="48" height="48"><div><b class="serif">${m.name} — 한 사람 더</b><span>말주변이 좋아 이달에 한 사람을 더 만날 수 있다(두 사람이면 한 사람에 단서 하나씩 · 부탁·순찰 시간·숨은 길·거짓 날짜는 첫 사람에게만 — 둘째 사람에게서는 단서 하나). 먼저 만날 사람: ${PEOPLE[G.contactFirst].name}${G.contactOpt ? ` — ${({ req: '부탁', patrol: '순찰 시간을 묻는다', path: '숨은 길을 묻는다' })[G.contactOpt] || '거짓 날짜'}` : ''}.</span></div><button class="x" data-act="close" aria-label="닫기">×</button></header>
       <div class="opts">${ids.map(pid => `<button class="opt" data-act="pickarg" data-v="two:${pid}"><b>${PEOPLE[pid].name}</b><span>${PEOPLE[pid].role} · 만남 ${run.people[pid].met}</span></button>`).join('')}<button class="opt quiet" data-act="pickarg" data-v="only"><b>${PEOPLE[G.contactFirst].name}만 만난다</b><span>한 사람에게서 단서 둘</span></button></div>`;
   }
   if (G.step === 'person') {
@@ -271,7 +281,7 @@ function notebookModal() {
     const ids = Object.keys(PEOPLE).filter(pid => run.people[pid].met || run.people[pid].clues.length || REGIONS[PEOPLE[pid].region] && alive(run).some(m => m.loc === PEOPLE[pid].region));
     body = `<div class="pcards">${Object.keys(PEOPLE).map(pid => { const P = PEOPLE[pid], p = run.people[pid]; const known = ids.includes(pid); return `<div class="pcard ${p.mark}">
       <img src="${img(P.art)}" alt="" width="80" height="80"><div class="pc"><b class="serif">${P.name}</b><span class="role">${P.role} · ${REGIONS[P.region].name} · 만남 ${p.met}${p.told ? ' · <em class="told">우리 사정을 안다</em>' : ''}</span>
-      ${run.revealedAll ? `<p class="truth ${p.informant ? 'inf' : 'ok'}"><b>정답: ${p.informant ? '밀고자였다' : '밀고자가 아니었다'}</b></p>` : ''}
+      ${run.revealedAll ? `<p class="truth ${p.informant ? 'inf' : 'ok'}"><b>정답: ${p.informant ? '밀고자였다' : '밀고자가 아니었다'}</b></p>` : clearedByLog(run, pid).length ? `<p class="truth ok"><b>누설 기록: ${clearedByLog(run, pid).map(t => MONTHS[Math.min(t, LAST_TURN)].num + '월').join('·')} 조용한 달에 거처를 알았다 — 밀고자가 아니다</b> <small>(계획은 이미 이렇게 셈한다)</small></p>` : ''}
       ${known ? `<p class="prof">${P.profile}</p><ul>${p.clues.map(c => `<li><span class="src">${MONTHS[Math.min(c.turn, LAST_TURN)].num}월 · ${esc(c.by)}</span>${esc(c.text)}</li>`).join('') || '<li class="muted">단서 없음</li>'}</ul>` : '<p class="muted">아직 모른다</p>'}
       ${pid !== 'chief' || p.met ? `<div class="marks">${[['trust', '믿음'], ['unknown', '모름'], ['doubt', '의심']].map(([k, l]) => `<button class="mk ${p.mark === k ? 'on' : ''}" data-act="mark" data-pid="${pid}" data-v="${k}">${l}</button>`).join('')}</div>` : ''}</div></div>`; }).join('')}</div>
       <p class="fine">말이 안 맞는 단서가 둘 이상 풀리지 않으면 의심할 만하다. 의심스러운 일도 다시 만나면 풀리는 경우가 있다. 밀고자는 한 명일 수도, 둘일 수도 있다. 도움(감자·옷·주소)을 준다고 밀고자가 아닌 건 아니다.</p>
@@ -324,6 +334,7 @@ function planModal() {
   <div class="plan">
     <div class="prow"><h4>방법</h4><div class="seg">${meths.map(mm => `<button class="sg ${d.method === mm.id ? 'on' : ''}" data-act="pm" data-v="${mm.id}" ${mm.ok ? '' : 'disabled'}><b>${mm.name}</b><span>${mm.sub}${mm.why ? ' · ' + mm.why : ''}</span></button>`).join('')}</div>
       ${run.flags.broker || run.flags.guide || run.flags.bribed ? '<p class="fine">부탁한 사람의 길로 건너면 그 사람이 날과 곳을 안다.</p>' : '<p class="fine">브로커·어부·경비병에게 [접촉 → 부탁]하면 방법이 늘어난다. 그 길로 건너면 그 사람이 날과 곳을 안다.</p>'}</div>
+    ${patrolRowHtml(run, d)}
     ${(() => { const h = run.hyp; const any = Object.values(h).some(x => x.p != null || x.f != null); return any ? '' : '<p class="onboard">아직 가설이 없다 — 그래서 모든 초소를 "경비 하나"로 보고 12칸이 거의 다 \'매우 위험\'으로 나온다(정상이다). 관찰 2~3건 뒤 가설을 세우면 칸마다 달라진다. <button class="link" data-act="hyptab">수첩 › 가설</button>에 빈칸을 채우면 여기 예상이 바로 바뀐다.</p>'; })()}
     ${broker ? `<p class="fine warn">브로커 길은 날과 곳을 브로커가 정한다. 그가 믿을 만한지는 수첩을 보라.</p>` : `
     <div class="prow"><h4>날</h4><div class="seg">${nights.map((n, i) => `<button class="sg ${d.night === i ? 'on' : ''}" data-act="pn" data-v="${i}"><b>${n.day}일</b><span class="chips">${featChips(n)}</span></button>`).join('')}</div></div>
@@ -344,13 +355,21 @@ function planModal() {
       <p class="fine">카드를 눌러 넣고 뺀다(✓ = 건넌다). 건너는 사람은 이달 다른 명령을 하지 않는다. ${left <= 1 ? '이달이 마지막이다 — 남는 사람은 이번 여정에서 강을 건너지 못한다.' : '남은 사람은 물안에 남아 다음 달 다시 계획할 수 있다.'}</p></div>
     ${knowHtml(run, d)}
     ${(() => { const lt = d.who.map(id => memberById(run, id)).find(m => m && m.traits.includes('light')); return lt && d.who.length > 1 ? `<p class="fine warn">얼음·물에서 "가장 가벼운 ${J(lt.name, '가', '이')} 먼저"를 고르면 나머지는 덜 위험하지만, ${J(lt.name, '가', '이')} 혼자 시험한다 — ${lt.name}의 위험 ▲▲, 무사해도 마음에 남는다.</p>` : ''; })()}
-    <div class="prow gear"><h4>물자</h4><p>${['coat', 'cloth', 'pole', 'rope'].map(k => `<span class="chip ${run.items[k] ? 'on' : 'off'}">${ITEMS[k].name} ${run.items[k] || 0}</span>`).join('')}</p></div>
+    <div class="prow gear"><h4>물자</h4><p>${['coat', 'cloth', 'pole', 'rope'].map(k => `<span class="chip ${run.items[k] ? 'on' : 'off'}">${ITEMS[k].name} ${run.items[k] || 0}</span>`).join('')}</p><p class="fine ${farMoney(run).short ? 'warn' : ''}">${esc(farMoney(run).text)}</p></div>
   </div>
   <footer class="mf">${check.ok && (broker || (d.night != null && d.post != null)) ? '' : `<span class="muted">${!check.ok ? esc(check.why) : '날과 곳을 고르라'}</span>`}
     ${run.plan ? '<button class="btn quiet" data-act="plancancel">계획 취소</button>' : ''}
     <button class="btn primary" data-act="planok" ${check.ok && (broker || (d.night != null && d.post != null)) ? '' : 'disabled'}>이 계획으로</button></footer>`;
 }
 
+// 순찰 시간 — 어느 말을 믿을까(출처별). 기본값은 수첩의 믿음/의심 표시, 거짓으로 드러난 시간은 고르지 못한다.
+function patrolRowHtml(run, d) {
+  if (!run.patrol || run.turn < run.patrol.turn || ['guide', 'broker'].includes(d.method)) return '';
+  const opts = patrolOptions(run); if (!opts.length) return '';
+  const pick = patrolPick(run, d);
+  const tag = o => o.isFalse ? '거짓으로 드러났다' : o.isTrue ? '지난번에 맞았다' : o.mark === 'trust' ? '내 표시: 믿음' : o.mark === 'doubt' ? '내 표시: 의심' : o.cleared ? '누설 기록으로 밀고자 아님' : '믿을 만한지 모름';
+  return `<div class="prow"><h4>순찰 시간 — 어느 말을 믿을까</h4><div class="seg">${opts.map(o => `<button class="sg ${pick && pick.pid === o.pid ? 'on' : ''}" data-act="ppt" data-v="${o.pid}" ${o.isFalse ? 'disabled' : ''}><b>${esc(PEOPLE[o.pid].name)} <small>(${MONTHS[Math.min(o.turn, LAST_TURN)].num}월)</small></b><span>"${esc(o.said)}" · ${tag(o)}</span></button>`).join('')}<button class="sg ${!pick ? 'on' : ''}" data-act="ppt" data-v="none"><b>아무 말도 믿지 않는다</b><span>모를 때처럼 셈한다(강둑 ▲▲)</span></button></div><p class="fine">기본값은 수첩 표시(믿음·누설 기록으로 확정 → 모름 → 의심, 같으면 최근에 들은 것). 거짓으로 드러난 시간은 고를 수 없다. 고른 시간이 틀렸다면 판정에 '계획 때 모르던 것'으로 나온다.</p></div>`;
+}
 // ---------- 월말 보고 ----------
 function reportModal() {
   const run = G.run;
@@ -358,8 +377,9 @@ function reportModal() {
   const t = rep.turn;
   if (G.page === 0) {
     return `<div class="paper"><header class="ph"><span class="serif">${MONTHS[Math.min(t, LAST_TURN)].num}월 말 보고</span><small>${run.group}</small></header>
-      <section><h4>명령의 결과</h4>${(() => { const W = WIDE(), L = rep.lines; if (W || L.length <= 6) return `<ul class="lines">${L.map(l => lineHtml(l)).join('')}</ul>`; const key = L.filter(l => ['lost', 'grief', 'cross', 'leak'].includes(l.tag)); const rest = L.filter(l => !key.includes(l)); const head = [...key, ...rest.slice(0, Math.max(0, 5 - key.length))]; const tail = L.filter(l => !head.includes(l)); return `<ul class="lines">${L.filter(l => head.includes(l)).map(l => lineHtml(l)).join('')}</ul>${tail.length ? `<details class="rp-fold"><summary>나머지 ${tail.length}줄</summary><ul class="lines">${tail.map(l => lineHtml(l)).join('')}</ul></details>` : ''}`; })()}</section>
+      <section><h4>이달의 결과 <small>큰 일 먼저</small></h4>${(() => { const W = WIDE(), L = reportOrder(rep.lines); const key = L.filter(isBigLine); if (W || L.length <= 6) return `<ul class="lines">${L.map(l => lineHtml(l)).join('')}</ul>`; const rest = L.filter(l => !key.includes(l)); const head = [...key, ...rest.slice(0, Math.max(0, 5 - key.length))]; const tail = L.filter(l => !head.includes(l)); return `<ul class="lines">${head.map(l => lineHtml(l)).join('')}</ul>${tail.length ? `<details class="rp-fold"><summary>나머지 ${tail.length}줄</summary><ul class="lines">${tail.map(l => lineHtml(l)).join('')}</ul></details>` : ''}`; })()}</section>
       ${rep.news.length ? `<section>${WIDE() ? `<h4>새로 알게 된 것 <small>수첩에 적었다</small></h4>` : `<details class="rp-fold"><summary>새로 알게 된 것 ${rep.news.length}줄 — 수첩에 적었다</summary>`}<ul class="news">${rep.news.map(n => `<li class="n-${n.kind}">${n.kind === 'record' ? '<b>관찰</b>' : n.kind === 'clue' ? '<b>사람</b>' : '<b>소문</b>'}${esc(n.text)}${n.rel ? ` <span class="rel">${'●'.repeat(n.rel)}${'○'.repeat(3 - n.rel)}</span>` : ''}</li>`).join('')}</ul>${WIDE() ? '' : '</details>'}</section>` : ''}
+      ${alive(run).some(m => m.loc !== 'far') ? `<p class="fine farmoney ${farMoney(run).short ? 'warn' : ''}">${esc(farMoney(run).text)}</p>` : ''}
       <section class="regions"><h4>감시의 눈</h4>${['home', 'river'].map(r => `<span>${REGIONS[r].name} ${watchBar(run.watch[r])} <b>${run.watch[r]}</b></span>`).join('')}${WIDE() ? `<p class="fine">${esc(WATCH_RULE)}</p>` : `<details class="rp-fold"><summary>감시 규칙</summary><p class="fine">${esc(WATCH_RULE)}</p></details>`}</section>
       <footer><button class="btn" data-act="rpnext">${run.pendingEvent ? '이달의 일' : '다음 달로'}</button></footer>${run.pendingEvent && EVENTS[run.pendingEvent] ? `<img src="${img(seasonArt(evArt(EVENTS[run.pendingEvent], run), run.turn))}" alt="" width="1" height="1" style="position:absolute;opacity:0;pointer-events:none">` : ''}</div>`;
   }
@@ -469,7 +489,7 @@ function reviewScreen() {
       <p class="lead serif">${endLine(run)}</p>
       <div class="fates">${arrived.map(m => fate(m, '건넜다')).join('')}${behind.map(m => fate(m, m.status === 'stayed' ? '남았다' : '건너지 못하고 남았다')).join('')}${lost.map(m => fate(m, `돌아오지 않았다 — ${m.lostWhy || ''}`)).join('')}</div>
       ${run.flags.stayed ? `<div class="losses stayed"><p class="serif">${MONTHS[Math.min(run.flags.stayed.turn, LAST_TURN)].num}월, ${esc(J(run.flags.stayed.name, '는', '은'))} ${esc(run.flags.stayed.where)}에 남았다. "꼭 데리러 와라." — 그 약속은 아직 지키지 못했다.</p></div>` : ''}
-      ${(run.losses || []).length ? `<div class="losses">${[...run.losses.map((l, k) => ({ turn: l.turn, o: 0, k, h: `<p class="serif">${MONTHS[Math.min(l.turn, LAST_TURN)].num}월, ${esc(l.names.join(', '))}${J(l.names[l.names.length - 1], '는', '은').slice(-1)} 돌아오지 않았다. ${esc(l.where)}.</p>` })), ...(run.griefChoices || []).map((g, k) => ({ turn: g.turn, o: 1, k, h: `<p class="serif">${MONTHS[Math.min(g.turn, LAST_TURN)].num}월, ${esc(g.text.replace(/\.$/, ''))}.</p>` }))].sort((a, b) => a.turn - b.turn || a.o - b.o || a.k - b.k).map(x => x.h).join('')}${run.afterGrief && !(run.griefChoices || []).some(g => g.far) ? `<p class="serif">건너편에서: ${esc(run.afterGrief.text)}</p>` : ''}<p class="fine">그 뒤의 일은 이 게임에서 그리지 않는다. 남은 사람들은 그 밤을 셈하지 않고는 다음 달을 시작할 수 없었다.</p></div>` : ''}
+      ${(run.losses || []).length ? `<div class="losses">${[...run.losses.map((l, k) => ({ turn: l.turn, o: 0, k, h: `<p class="serif">${MONTHS[Math.min(l.turn, LAST_TURN)].num}월, ${esc(l.names.join(', '))}${J(l.names[l.names.length - 1], '는', '은').slice(-1)} 돌아오지 않았다. ${esc(l.where)}.</p>` })), ...(run.griefChoices || []).map((g, k) => ({ turn: g.turn, o: 1, k, h: `<p class="serif">${MONTHS[Math.min(g.turn, LAST_TURN)].num}월, ${esc(g.text.replace(/\.$/, ''))}.</p>` }))].sort((a, b) => a.turn - b.turn || a.o - b.o || a.k - b.k).map(x => x.h).join('')}${run.afterGrief && !(run.griefChoices || []).some(g => g.far) ? `<p class="serif">건너편에서: ${esc(run.afterGrief.text)}</p>` : ''}<p class="fine">그 뒤의 일은 이 게임에서 그리지 않는다.${run.members.some(m => m.status === 'lost' && ageOf(m) < 18 && !/버스/.test(m.lostWhy || '')) ? ' 어린 사람은 풀려나기도 했다 — 그 소식이 닿았는지도 이 게임은 그리지 않는다.' : ''} 남은 사람들은 그 밤을 셈하지 않고는 다음 달을 시작할 수 없었다.</p></div>` : ''}
       ${(run.crossMarks || []).length || run.flags.lightFirst ? `<div class="losses marks">${(run.crossMarks || []).map(x => `<p class="serif">${MONTHS[Math.min(x.turn, LAST_TURN)].num}월 ${x.where || '강에서'}: ${esc(x.text)}</p>`).join('')}${run.flags.lightFirst ? `<p class="serif">${MONTHS[run.flags.lightFirst.turn].num}월, ${esc(J(run.flags.lightFirst.name, '를', '을'))} 먼저 ${SNOW_GROUND(run.flags.lightFirst.turn) && run.flags.lightFirst.turn <= 4 && run.flags.lightFirst.turn >= 1 ? '얼음' : '물'} 위로 보냈다. 무사했지만, 그 뒷모습은 남았다.</p>` : ''}</div>` : ''}
       <h3 class="serif">달마다</h3>
       <div class="timeline">${run.timeline.map(tl => `<div class="tm"><b class="serif">${MONTHS[Math.min(tl.turn, LAST_TURN)].num}월</b>
@@ -482,6 +502,7 @@ function reviewScreen() {
       <ul class="cbs">${cbs.map(c => `<li class="${c.payText ? 'paid' : ''}"><span class="cbm">${MONTHS[Math.min(c.setupTurn, LAST_TURN)].num}월</span>${esc(c.setupText)}<span class="arrow">${c.payText ? '→' : '…'}</span>${c.payText ? `<span class="cbm">${c.payAfter ? '건넌 뒤' : MONTHS[Math.min(c.payTurn, LAST_TURN)].num + '월'}</span>${esc(c.payText)}` : '<span class="muted">아직 돌아오지 않았다</span>'}</li>`).join('') || '<li class="muted">심어 둔 선택이 없다.</li>'}</ul>
       ${missed.length ? `<h3 class="serif">놓친 것</h3><ul class="plain">${missed.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
       ${avoided.length ? `<h3 class="serif">피한 것</h3><ul class="plain">${avoided.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+      ${journeyHiddenLeaks(run).length ? `<h3 class="serif">피하지 못한 것</h3><ul class="plain">${journeyHiddenLeaks(run).map(x => `<li>${esc(x.text)}</li>`).join('')}</ul>` : ''}
       <h3 class="serif">같은 갈림길의 다른 무리</h3><p class="muted small">지난 판들의 무리다(처음 몇 줄은 기억 벽 예시). 판마다 규칙도, 밀고자도 달랐다.</p>
       <ul class="others">${mem.slice(-6).reverse().map(e => `<li><b>${esc(e.group)}</b>${e.seed < 0 ? ' <small class="muted">(기억 벽 예시로 지어낸 무리 — 고를 수 없다)</small>' : ''} · ${esc(e.cross || '건너지 못했다')} · '믿음' 표시: ${esc(e.trusted || '없음')} · <span class="muted">${esc(e.line)}</span></li>`).join('')}
       ${mem.length ? '' : '<li class="muted">아직 기억 벽에 다른 무리가 없다.</li>'}</ul>
@@ -500,6 +521,8 @@ function wallScreen() {
   </section>`;
 }
 
+// 짝(업어 줄 사람·손잡을 어른)의 이동을 바꿔 함께 지운 이동이 있으면 알린다
+function escortToast(run) { const n = run.flags.escortCancel; if (n && n.length) { G.toast = `${n.join(', ')}의 이동도 지웠다 — 업어 줄 사람·손잡을 어른이 같은 달에 가야 한다`; run.flags.escortCancel = null; } }
 // ---------------- 그리기 ----------------
 // ---------------- 건넌 뒤: 숨을 곳 → 버스 준비 → 버스 검문 ----------------
 function afterScreen() {
@@ -564,6 +587,7 @@ function prepHtml(run) {
 
 function render() {
   const s = G.screen;
+  autoSave();
   document.body.dataset.screen = s;
   // 화면이 바뀌면 남아 있던 스크롤을 지운다(겹친 .grain이 #app을 1.5배로 늘려 건너기 연출이 위로 밀리고 아래 40%가 비던 원인)
   if (G.lastScreen !== s) { app.scrollTop = 0; document.scrollingElement && (document.scrollingElement.scrollTop = 0); G.lastScreen = s; }
@@ -584,18 +608,19 @@ app.addEventListener('click', e => {
   sfx.ui();
   switch (act) {
     case 'choose': go(() => { G.screen = 'choose'; }, 'title'); break;
+    case 'resume': { const r = loadSave(); if (!r) { clearSave(); render(); break; } go(() => { G.run = r.run; G.screen = 'main'; G.modal = r.modal; G.over = null; G.page = 0; G.eventResult = null; G.lastEvent = null; G.preFlow = false; G.cs = null; G.prep = null; G.planDraft = null; G.toast = `${month(G.run).num}월 — 이어서 한다`; }, 'map'); break; }
     case 'title': go(() => { G.screen = 'title'; }, 'title'); break;
     case 'wall': go(() => { G.screen = 'wall'; }, 'wall'); break;
     case 'preset': G.presetSel = +el.dataset.i; render(); break;
     case 'start': go(() => { G.prep = null; G.planDraft = null; G.run = newRun(PRESETS[G.presetSel].id, seedFromUrl(), { recent: loadRecent() }); saveRecent(G.run); G.screen = 'main'; G.modal = null; G.toast = `${month(G.run).num}월. ${G.run.group} — 구성원을 눌러 명령을 내린다.`; }, 'map'); break;
     case 'member': if (G.modal === 'report' || G.modal === 'deadlast' || G.preFlow || G.run.endedTurn === G.run.turn) break; G.sel = el.dataset.id; G.step = null; G.modal = 'cmd'; render(); break;
-    case 'close': if (G.modal === 'report' || G.modal === 'deadlast') break; G.modal = null; G.step = null; render(); break;
+    case 'close': if (G.over) { G.over = null; render(); break; } if (G.modal === 'report' || G.modal === 'deadlast') break; G.modal = null; G.step = null; render(); break;
     case 'pickcmd': {
       const v = el.dataset.v;
       if (v === 'observe') { G.step = 'night'; render(); break; }
       if (v === 'contact') { G.step = 'person'; render(); break; }
       if (v === 'prepare') { G.step = 'item'; render(); break; }
-      setCommand(run, G.sel, v); G.modal = null; render(); break;
+      setCommand(run, G.sel, v); G.modal = null; escortToast(run); render(); break;
     }
     case 'pickarg': {
       const v = el.dataset.v; const m = memberById(run, G.sel);
@@ -613,7 +638,7 @@ app.addEventListener('click', e => {
       else if (G.step === 'item') setCommand(run, m.id, 'prepare', v);
       G.modal = null; G.step = null; sfx.paper(); render(); break;
     }
-    case 'notebook': G.modal = 'notebook'; sfx.paper(); render(); break;
+    case 'notebook': G.over = 'notebook'; sfx.paper(); render(); break;
     case 'mute': setMuted(!isMuted()); document.getElementById('mute').classList.toggle('off', isMuted()); render(); break;
     case 'tab': G.tab = el.dataset.v; render(); break;
     case 'mark': run.people[el.dataset.pid].mark = el.dataset.v; render(); break;
@@ -626,6 +651,7 @@ app.addEventListener('click', e => {
     }
     case 'pm': G.planDraft.method = el.dataset.v; render(); break;
     case 'pn': G.planDraft.night = +el.dataset.v; render(); break;
+    case 'ppt': G.planDraft.patrolFrom = el.dataset.v; render(); break;
     case 'pp': G.planDraft.post = +el.dataset.v; render(); break;
     case 'pw': { const d = G.planDraft; const id = el.dataset.v; d.who = d.who.includes(id) ? d.who.filter(x => x !== id) : [...d.who, id]; render(); break; }
     case 'planok': {
@@ -648,7 +674,7 @@ app.addEventListener('click', e => {
     case 'evch': { G.lastEvent = run.pendingEvent; try { G.lastChoice = EVENTS[run.pendingEvent].choices(run)[+el.dataset.i]?.label || null; } catch { G.lastChoice = null; } const before = run.cur.lines.length; applyEventChoice(run, +el.dataset.i); G.eventResult = run.cur.lines.slice(before); sfx.paper(); render(); break; }
     case 'rpdone': if (run.pendingEvent) { G.eventResult = null; G.lastEvent = null; sfx.paper(); render(); } else if (G.preFlow) { G.preFlow = false; G.modal = null; G.eventResult = null; G.lastEvent = null; endTurnCore(); } else finishMonth(); break;
     case 'lodge': setLodging(run, el.dataset.v); G.toast = `숙소: ${LODGING[el.dataset.v].name} — 이달 말부터`; render(); break;
-    case 'hyptab': G.modal = 'notebook'; G.tab = 'hyp'; render(); break;
+    case 'hyptab': G.over = 'notebook'; G.tab = 'hyp'; render(); break;
     case 'afgrief': if (!run.after?.grief) break; chooseGrief(run, el.dataset.v); sfx.paper(); go(() => {}, null); break;
     case 'csnext': { if (!G.cs) break; const n0 = G.cs.beats.length; if ((G.csShown || n0) < n0) { G.csShown = (G.csShown || n0) + 1; crossSound(G.csShown); render(); break; } if (G.cs.done) break; stepCrossing(run, G.cs); G.csShown = n0 + 1; crossSound(G.csShown); render(); break; }
     case 'cschoice': { if (!G.cs || !G.cs.pending) break; const n0 = G.cs.beats.length; stepCrossing(run, G.cs, el.dataset.v); G.csShown = n0 + 1; crossSound(G.csShown); render(); break; }
@@ -791,6 +817,27 @@ const RECENT_KEY = 'gyeonggye.recent.v1';
 function loadRecent() { if (/[?&]seed=/.test(location.search)) return null; try { return JSON.parse(localStorage.getItem(RECENT_KEY) || 'null'); } catch { return null; } }
 function saveRecent(run) { try { const R = run.rules; localStorage.setItem(RECENT_KEY, JSON.stringify({ informants: run.informants, kinds: R.kinds, posts: Object.fromEntries(R.kinds.map(k => [k, R[k].p])) })); } catch { /* 저장 불가 */ } }
 function seedFromUrl() { const m = /[?&]seed=(\d+)/.exec(location.search); return m ? +m[1] : (Math.random() * 1e9) | 0; }
+
+// ---------- 이어하기(자동 저장): 달 시작(본 화면)과 월말 보고·사건 전에 저장한다 ----------
+const SAVE_KEY = 'gyeonggye.save.v1';
+function autoSave() {
+  const run = G.run;
+  try {
+    if (!run) return;
+    if (run.end || G.screen === 'review' || G.screen === 'wall') { if (G.screen === 'review' || G.screen === 'wall' || run.end?.kind === 'lost') clearSave(); return; }
+    if (G.screen !== 'main' || G.preFlow) return;
+    // 보고 창(사건 전·사건 사이)이거나 모달 없는 본 화면일 때만(건너기·명령 고르는 중간은 저장하지 않는다)
+    const atReport = G.modal === 'report' && run.endedTurn === run.turn;
+    const atStart = !G.modal && run.endedTurn !== run.turn;
+    if (!atReport && !atStart && !(G.modal && G.modal !== 'report' && run.endedTurn !== run.turn)) return;
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ at: Date.now(), modal: atReport ? 'report' : null, group: run.group, turn: run.turn, data: serializeRun(run) }));
+  } catch { /* 저장 불가 */ }
+}
+function loadSave() { try { const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (!o) return null; const run = deserializeRun(o.data); return run ? { run, modal: o.modal } : null; } catch { return null; } }
+function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } }
+function saveLabel() { try { const o = JSON.parse(localStorage.getItem(SAVE_KEY)); return `${o.group} · ${MONTHS[Math.min(o.turn, LAST_TURN)].num}월${o.modal === 'report' ? ' 말' : ''}`; } catch { return ''; } }
+function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch { /* */ } }
+window.__g.save = { load: loadSave, has: hasSave, clear: clearSave };
 
 // 처음 기억 벽이 비지 않게 앞서 간 무리 셋
 (function seedWall() {

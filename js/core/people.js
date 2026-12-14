@@ -58,7 +58,7 @@ export function makePeople(rng, preset, avoid = []) {
       const others = SUSPECTS.filter(s => s !== id && !informants.includes(s));
       const ctx = { n: preset.members.length, other: PEOPLE[pick(rng, others)].name, price: P.price || 6 };
       // 문장은 만날 때 채운다(목격자 = 그 달 만난 사람)
-      p.queue = keys.map(k => { const arr = Array.isArray(HARD[k]) ? HARD[k] : HARD[k].v; let i = Math.floor(rng() * arr.length); for (let t = 0; t < arr.length && usedHard.has(k + i); t++) i = (i + 1) % arr.length; usedHard.add(k + i); return { kind: 'hard', key: k, tpl: arr[i], ctx }; });
+      p.queue = keys.map(k => { const arr = Array.isArray(HARD[k]) ? HARD[k] : HARD[k].v; let i = Math.floor(rng() * arr.length); for (let t = 0; t < arr.length && usedHard.has(k + i); t++) i = (i + 1) % arr.length; usedHard.add(k + i); return { kind: 'hard', key: k, tpl: arr[i], ti: i, ctx }; });
     } else {
       const pool = softKeys.filter(k => !SOFT[k].roles || SOFT[k].roles.includes(P.service));
       const k = pool.find(x => !usedSoft.has(x)) || pool[si++ % pool.length];
@@ -137,4 +137,9 @@ export function giftReady(run, pid) {
   if (p.gift != null || !GIFTS[pid] || p.offended != null) return false;
   if (p.informant) return ['daebok', 'sunduk', 'oki'].includes(pid) && p.met >= 2;
   return p.clues.some(c => c.kind === 'explain' || c.kind === 'warm');
+}
+
+// 이어하기: JSON으로 저장하면 단서 틀(함수)이 빠진다 — 키·번호로 되살린다
+export function reviveQueues(run) {
+  for (const p of Object.values(run.people)) for (const c of p.queue || []) if (c.kind === 'hard' && c.ti != null && HARD[c.key]) { const arr = Array.isArray(HARD[c.key]) ? HARD[c.key] : HARD[c.key].v; c.tpl = arr[c.ti]; }
 }

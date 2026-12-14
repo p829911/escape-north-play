@@ -675,3 +675,11 @@ details.mfold.panel { margin-top: .5rem; }
 }
 
 .paper .chosen { margin: 10px 0 4px; font-size: 14px; color: var(--light); border-left: 2px solid var(--c3); padding-left: 8px; }
+
+/* 모달 스택: 수첩은 보고·사건·계획 위에 겹쳐 뜬다 */
+.scrim.over { z-index: 50; }
+.modal.over { z-index: 51; }
+
+.paper .farmoney { margin: 10px 0 0; color: var(--paper-ink); font-size: 13px; }
+.paper .farmoney.warn { color: #8a2a12; font-weight: 600; }
+.fc.fc-warn { color: #e0a070; }
