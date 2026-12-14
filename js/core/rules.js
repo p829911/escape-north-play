@@ -23,7 +23,7 @@ export function makeRules(rng) {
   const used = [];
   for (const [i, k] of kinds.entries()) {
     let f;
-    if (k === 'gap') f = rng() < 0.15 ? 'cold' : pick(rng, noCold);
+    if (k === 'gap') f = pick(rng, noCold); // 빈틈은 여름에도 오는 조건만(혹한 빈틈이면 5~6월에 고를 게 없었다)
     else f = pick(rng, noCold.filter(x => !(k === 'surge' && used.includes(x)) && !(k === 'dog' && used.includes(x))));
     used.push(f);
     R[k] = { f, p: posts[i] };
@@ -81,6 +81,7 @@ export function makeNights(rng, turn, rules, base = 0) {
       const r = rng();
       const n = r < 0.1 ? 0 : r < 0.55 ? 1 : 2;
       const f = shuffle(rng, feats).slice(0, n);
+      if (MONTHS[turn].num === 6 && !f.includes('snow') && rng() < 0.6) f.push('snow'); // 장마: 비 오는 밤이 잦다
       if (kind === 'new') f.push('dark');
       f.sort();
       return { day, f, moon: kind === 'full', phase: kind, turn };
@@ -88,7 +89,8 @@ export function makeNights(rng, turn, rules, base = 0) {
     const cf = ['gap', 'surge', 'dog'].filter(k => rules[k]).map(k => rules[k].f);
     const hasNone = nights.some(n => cf.every(f => !n.f.includes(f)));
     const condOk = cf.every(f => !availFeats(turn).includes(f) || nights.some(n => n.f.includes(f)));
-    if (condOk && hasNone) return nights;
+    const rainOk = MONTHS[turn].num !== 6 || nights.filter(n => n.f.includes('snow')).length >= 2;
+    if (condOk && hasNone && rainOk) return nights;
   }
   // 조건 밤을 못 만들면(그믐이 달 밖으로 빠진 달) 조건만 보장하고 돌려준다
   return makeNightsLoose(rng, turn, rules, base);

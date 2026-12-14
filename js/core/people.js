@@ -59,7 +59,11 @@ export function makePeople(rng, preset) {
       let vi = Math.floor(rng() * 2);
       if (usedSoft.has(k + vi)) vi = 1 - vi;
       usedSoft.add(k); usedSoft.add(k + vi);
-      p.queue = [{ kind: 'soft', key: k, text: SOFT[k].text[vi] }, { kind: 'explain', key: k, text: SOFT[k].explain[vi] }, { kind: 'warm', key: 'warm', text: warm[wi++ % warm.length] }];
+      // 단서 문장은 무리 구성을 따른다('아이들'은 아이가 둘 이상일 때만)
+      const young = preset.members.filter(m => +((/(\d+)/.exec(m.role) || [])[1] || 30) <= 15).length;
+      const adapt = t => k === 'kids' && young < 2 ? t.replace('아이들 나이를', '우리 중 막내 나이를').replace('우리 아이 신발', '우리 막내 신발').replace('우리 아이와', '우리 막내와') : t;
+      const warmT = warm[wi++ % warm.length];
+      p.queue = [{ kind: 'soft', key: k, text: adapt(SOFT[k].text[vi]) }, { kind: 'explain', key: k, text: adapt(SOFT[k].explain[vi]) }, { kind: 'warm', key: 'warm', text: young ? warmT : warmT.replace('아이 목도리를', '막내 목도리를') }];
     }
     people[id] = p;
   }

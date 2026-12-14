@@ -16,6 +16,17 @@ const song = run => alive(run).find(m => m.traits.includes('song'));
 export { lodgingName };
 const lastMonth = run => run.turn >= LAST_TURN;
 const together = (run, a, b) => has(run, a) && has(run, b) && M(run, a).loc === M(run, b).loc;
+// 수색 장소는 처음 정해진 곳에 고정(결과 화면에서 감시가 바뀌어도 장소가 바뀌지 않게)
+const inspReg = run => run.flags.inspectReg || (run.flags.inspectReg = anyAt(run, 'river') && run.watch.river >= 5 ? 'river' : 'home');
+// 이달 그 사람이 받은 명령(숨기·쉬기를 받은 사람은 장터 사건에 나오지 않는다)
+export const orderOf = (run, id) => { const tl = run.timeline[run.timeline.length - 1]; const m = memberById(run, id); return tl && tl.turn === run.turn && m ? (tl.cmds.find(c => c.who === m.name)?.cmd || 'rest') : null; };
+// 사건의 행동 주체는 한 번 정하면 결과까지 같은 사람(땔감: 지고 내려온 사람이 둘러댄다)
+const fwActor = run => M(run, run.flags.fwActor) || (() => { const m = [...at(run, 'home')].sort((a, b) => b.stats.str - a.stats.str)[0]; run.flags.fwActor = m.id; return m; })();
+// 스스로 남은 사람은 우리 숙소와 다른 집에 머문다
+export const STAY_PLACE = '장터 뒤 과부댁 부엌방';
+const stayedAt = (run, loc) => run.members.find(m => m.status === 'stayed' && (m.stayAt || 'river') === loc) || null;
+const listName = arr => arr.map(m => m.name).join(', ');
+const playKid = run => at(run, 'river').find(m => isYoung(m) && ageOf(m) <= 10);
 const childAt = (run, loc) => at(run, loc).some(m => isYoung(m) && ageOf(m) <= 10);
 
 export const EVENTS = {
@@ -66,7 +77,7 @@ export const EVENTS = {
   },
   reunion: {
     must: true, when: run => { const f = run.members.find(m => m.name === run.flags.firstLeft); return f && has(run, f.id) && f.loc === 'river' && f.arrivedTurn < run.turn && at(run, 'river').some(m => m !== f && m.arrivedTurn === run.turn) && !run.flags.reunion; }, w: 30, art: 'river_night', title: '먼저 간 사람', place: '물안 · 장터 끝',
-    text: run => [`먼저 물안에 와 있던 ${J(run.flags.firstLeft, '가', '이')} 장터 끝에서 기다리고 있었다.`, { inn: '"여관 주인한테 말해 뒀어. 창이 강 쪽이야."', oki: '"옥이네 헛간에 자리 하나 더 만들어 뒀어."', reed: '"움막을 넓혀 뒀어. 갈대를 한 겹 더 엮었어."', ferry: '"어부 할아버지 창고에 자리 하나 더 만들어 뒀어."' }[run.flags.lodging] || '"움막을 넓혀 뒀어."'],
+    text: run => [`먼저 물안에 와 있던 ${J(run.flags.firstLeft, '가', '이')} 장터 끝에서 기다리고 있었다.`, (() => { const k = at(run, 'river').filter(m => m.arrivedTurn === run.turn).length; const w = ['', '하나', '둘', '셋', '넷'][k] || '여럿'; return { inn: `"여관 주인한테 말해 뒀어. 창이 강 쪽이야. 자리 ${w} 더."`, oki: `"옥이네 헛간에 자리 ${w} 더 만들어 뒀어."`, reed: `"움막을 넓혀 뒀어. 갈대를 한 겹 더 엮었어 — 자리 ${w} 더."`, ferry: `"어부 할아버지 창고에 자리 ${w} 더 만들어 뒀어."` }[run.flags.lodging] || '"움막을 넓혀 뒀어."'; })()],
     choices: () => [
       { label: '고맙다고 한다', effect: r => { r.flags.reunion = true; payoff(r, 'first', `먼저 간 ${J(r.flags.firstLeft, '가', '이')} 물안에서 방을 구해 두었다`); line(r, { text: r.flags.lodging === 'reed' ? '갈대 틈으로 강이 보였다. 밤마다 초소 불빛이 보였다.' : '강이 보이는 자리. 밤마다 초소 불빛이 보였다.', d: [chg(r, 'watch.river', -1), chg(r, 'trust', 1)], why: '먼저 간 사람이 자리를 잡아 두었다' }); } },
     ],
@@ -107,12 +118,12 @@ export const EVENTS = {
     ],
   },
   inspect: {
-    when: run => ['home', 'river'].some(r => anyAt(run, r) && run.watch[r] >= 5) && !run.flags.inspected, w: 7, art: 'cx_search', title: '밤의 수색', place: run => anyAt(run, 'river') && run.watch.river >= 5 ? `물안 · ${lodgingName(run)}` : '솔골 · 집', testimony: [4, 11],
-    text: run => { const rv = anyAt(run, 'river') && run.watch.river >= 5; const L = run.flags.lodging || 'reed'; return rv && L === 'reed' ? ['갈대 거적 너머로 손전등 빛이 한 줄 들어왔다.', '"검열이다. 나와서 짐 풀어."'] : rv && L === 'oki' ? ['헛간 문이 덜컹 열렸다. 옥이가 등불 없이 뒤에 서 있었다.', '"검열이다. 짐 풀어."'] : ['밤중에 문을 두드리는 소리. 문틈으로 손전등 빛이 한 줄.', '"검열이다. 짐 풀어."']; },
+    when: run => ['home', 'river'].some(r => anyAt(run, r) && run.watch[r] >= 5) && !run.flags.inspected, w: 7, art: 'cx_search', title: '밤의 수색', place: run => inspReg(run) === 'river' ? `물안 · ${lodgingName(run)}` : '솔골 · 집', testimony: [4, 11],
+    text: run => { const rv = inspReg(run) === 'river'; const L = run.flags.lodging || 'reed'; return rv && L === 'reed' ? ['갈대 거적 너머로 손전등 빛이 한 줄 들어왔다.', '"검열이다. 나와서 짐 풀어."'] : rv && L === 'oki' ? ['헛간 문이 덜컹 열렸다. 옥이가 등불 없이 뒤에 서 있었다.', '"검열이다. 짐 풀어."'] : ['밤중에 문을 두드리는 소리. 문틈으로 손전등 빛이 한 줄.', '"검열이다. 짐 풀어."']; },
     choices: run => [
       { label: '가만히 짐을 내민다', sub: '가장 침착한 사람이 나선다(침착 4 이상이면 거의 넘어간다) · 돈 숨긴 곳이 갈린다', effect: r => {
         r.flags.inspected = true;
-        const reg = at(r, 'river').length && r.watch.river >= 5 ? 'river' : 'home';
+        const reg = inspReg(r);
         const m = [...at(r, reg)].sort((a, b) => b.stats.calm - a.stats.calm)[0] || alive(r)[0];
         const ok = m.stats.calm >= 4 || r.rng() < 0.25 + 0.1 * m.stats.calm;
         const where = r.flags.moneyAt || 'pack';
@@ -126,7 +137,7 @@ export const EVENTS = {
           line(r, { who: m, text: `${J(m.name, '가', '이')} 대답하다 말을 더듬었다. 그들은 옷 솔기와 신발까지 뜯어 보았다. ${lost ? `지폐 ${lost}장이 사라졌다.` : ''}`, d: [chg(r, 'money', -lost), chg(r, `watch.${reg}`, 1), chg(r, 'hp', -1, m)], why: `침착 ${m.stats.calm} — 말이 흔들려 더 의심을 샀다 · 장부에 이름이 올랐다(감시 +1)` });
         }
       } },
-      { label: '지폐 두 장을 쥐여 준다', sub: '돈 −2 · 판정 없음 · 감시 −1', need: { money: 2 }, effect: r => { r.flags.inspected = true; const reg = at(r, 'river').length && r.watch.river >= 5 ? 'river' : 'home'; line(r, { text: '손전등이 꺼졌다. 발소리가 멀어졌다.', d: [chg(r, 'money', -Math.min(2, r.money)), chg(r, `watch.${reg}`, -1)], why: '돈으로 넘겼다 — 짐은 뒤지지 않았다' }); } },
+      { label: '지폐 두 장을 쥐여 준다', sub: '돈 −2 · 판정 없음 · 감시 −1', need: { money: 2 }, effect: r => { const reg = inspReg(r); r.flags.inspected = true; line(r, { text: '손전등이 꺼졌다. 발소리가 멀어졌다.', d: [chg(r, 'money', -Math.min(2, r.money)), chg(r, `watch.${reg}`, -1)], why: '돈으로 넘겼다 — 짐은 뒤지지 않았다' }); } },
     ],
   },
   song: {
@@ -181,13 +192,34 @@ export const EVENTS = {
   // ---------------- 공통: 건너 변두리 ----------------
   left_behind: {
     must: true, when: run => run.crossedTurn != null && anyAt(run, 'river') && anyAt(run, 'far') && !run.flags.leftBehind, w: 25, art: 'river_night', title: '건너편의 불빛', place: '물안 · 강가',
-    text: run => { const r = at(run, 'river'); return [r.length === 1 ? `${J(r[0].name, '는', '은')} 혼자 물안에 남았다. 밤이면 ${r[0].name}의 숨소리만 ${lodgingName(run)}에 찼다.` : `${r.map(m => m.name).join(', ')}만 물안에 남았다.`, '강 건너 둑 위에서 누군가 손전등을 두 번 깜빡였다. 약속한 신호다.']; },
+    text: run => { const r = at(run, 'river'); const st = stayedAt(run, 'river'); return [r.length === 1 ? (st ? `${J(r[0].name, '는', '은')} 물안에 남았다. ${lodgingName(run)}에는 ${r[0].name} 하나 — 장터 뒤 부엌방에는 ${st.name}${josa(st.name, '가', '이')} 있다. 같은 마을이다.` : `${J(r[0].name, '는', '은')} 혼자 물안에 남았다. 밤이면 ${r[0].name}의 숨소리만 ${lodgingName(run)}에 찼다.`) : `${r.map(m => m.name).join(', ')}만 물안에 남았다.`, '강 건너 둑 위에서 누군가 손전등을 두 번 깜빡였다. 약속한 신호다.']; },
     choices: () => [
       { label: '같은 신호로 답한다', sub: '사기 +1 · 감시 +1', effect: r => { r.flags.leftBehind = true; line(r, { text: '두 번 깜빡였다. 저쪽 불빛이 꺼졌다. 살아 있다는 뜻이다.', d: [...at(r, 'river').map(m => chg(r, 'mor', 1, m)), chg(r, 'watch.river', 1)], why: '불빛은 초소에서도 보인다' }); } },
       { label: '답하지 않는다', effect: r => { r.flags.leftBehind = true; line(r, { text: '불빛은 한참 더 깜빡이다 멎었다.', d: at(r, 'river').map(m => chg(r, 'mor', -1, m)), why: '조심했다' }); } },
     ],
   },
 
+  // 같은 물안에 스스로 남은 사람과 다시 만난다 — 다음 달 건너기 명단에 다시 넣을 수 있다
+  stay_reunion: {
+    must: true, when: run => { const st = stayedAt(run, 'river'); return st && run.crossedTurn != null && at(run, 'river').length >= 1 && !run.flags.stayReunion; }, w: 20, art: 'ev_stay_behind', title: '다시 만난 밤', place: () => `물안 · ${STAY_PLACE}`, testimony: [14, 2],
+    text: run => { const st = stayedAt(run, 'river') || M(run, run.flags.stayed?.id); const r = at(run, 'river'); return [`${listName(r)}${josa(r[r.length - 1].name, '가', '이')} 장터 뒤 부엌방 문 앞에 섰다. 안에서 ${st.name}의 기침 소리가 났다.`, `${J(st.name, '는', '은')} 아직 우리가 다 건넌 줄 알고 있다.`]; },
+    choices: run => { const st = stayedAt(run, 'river') || M(run, run.flags.stayed?.id) || { name: '' }; return [
+      { label: '문을 두드린다', sub: `${st.name}${josa(st.name, '가', '이')} 다시 무리에 든다 · ${lastMonth(run) ? '이달이 마지막이라 함께 건널 날은 없다' : '다음 달 건너기 명단에 넣을 수 있다'} · 식량을 같이 먹는다`, effect: r => { r.flags.stayReunion = 'knock'; const s = stayedAt(r, 'river'); s.status = 'ok'; s.loc = 'river'; s.lostWhy = null; s.arrivedTurn = r.turn; r.flags.stayed.reunited = r.turn; payoff(r, 'promise', `${MONTHS[Math.min(r.turn, LAST_TURN)].num}월, ${J(s.name, '가', '이')} 말없이 이불 한쪽을 들췄다 — 다시 같이 간다`, true); line(r, { who: s, text: `${J(s.name, '는', '은')} 아무것도 묻지 않고 이불 한쪽을 들췄다.`, d: [...at(r, 'river').map(m => chg(r, 'mor', 1, m))], why: `${J(s.name, '는', '은')} 다시 우리 무리다 — 다음 달부터 건너기 명단에 들 수 있다` }); } },
+      { label: '문 앞에서 돌아선다', sub: '사기 −1 · 약속은 그대로 남는다', effect: r => { r.flags.stayReunion = 'turned'; const s = stayedAt(r, 'river'); line(r, { text: `문 앞에서 한참 서 있다가 돌아섰다. ${s.name}의 기침 소리가 등 뒤로 따라왔다.`, d: at(r, 'river').map(m => chg(r, 'mor', -1, m)), why: '같이 가자고 하면 또 두고 갈 수도 있다' }); } },
+    ]; },
+  },
+  // 무리가 나뉜 순간, 건너편 쪽의 멈춤(부분 도착 · 이쪽에서 누가 잡힘). 엄마 없이 건넌 아이들은 아이들만의 장면.
+  split_far: {
+    must: true, when: run => anyAt(run, 'far') && !run.flags['splitFar' + run.turn] && (run.crossings.some(c => c.turn === run.turn && c.crossed.length && (c.back.length || c.lost.length)) || (run.flags.lossTurn === run.turn && run.losses?.some(l => l.turn === run.turn))), w: 900, art: 'cx_empty_place', title: '멈춤 — 건너편', place: () => '건너 변두리 · 옥수수밭 창고',
+    text: run => { const f = at(run, 'far'); const kidsOnly = f.every(m => isYoung(m)); const miss = run.members.filter(m => m.loc !== 'far' || m.status !== 'ok').filter(m => m.status !== 'lost' || m.lostTurn === run.turn).map(m => m.name); const big = [...f].sort((a, b) => ageOf(b) - ageOf(a))[0]; const small = f.find(m => m !== big);
+      if (kidsOnly && small) return [`${J(big.name, '가', '이')} ${J(small.name, '를', '을')} 품에 안고 창고 구석에 앉았다. "엄마는 다음 달에 와."`, `${J(small.name, '는', '은')} 대답하지 않았다. 둘 다 강 쪽 벽만 보았다.`];
+      if (kidsOnly) return [`${J(big.name, '는', '은')} 창고 구석에서 무릎을 안고 앉았다. 강 쪽 벽만 보았다.`];
+      return [`${listName(f)}${josa(f[f.length - 1].name, '는', '은')} 창고 틈으로 강 쪽을 보았다.`, `${miss.join(', ')}의 자리가 비어 있다. 아무도 먼저 눕지 않았다.`]; },
+    choices: run => { const f = at(run, 'far'); const kidsOnly = f.every(m => isYoung(m)); const big = [...f].sort((a, b) => ageOf(b) - ageOf(a))[0]; return [
+      { label: kidsOnly && f.length > 1 ? `${J(big.name, '가', '이')} 엄마 이야기를 해 준다` : '남은 사람들 이름을 하나씩 불러 본다', sub: '사기 +1(건너편 모두)', effect: r => { r.flags['splitFar' + r.turn] = true; (r.griefChoices = r.griefChoices || []).push({ turn: r.turn, text: kidsOnly ? `건너편 창고에서 ${big.name}이 동생에게 엄마 이야기를 해 주었다` : '건너편에서 남은 사람들 이름을 하나씩 불러 보았다' }); line(r, { text: kidsOnly ? '엄마가 부르던 노래를 작은 소리로 따라 불렀다.' : '소리 내지 않고 입 모양으로만 불렀다.', d: at(r, 'far').map(m => chg(r, 'mor', 1, m)), why: '나뉜 밤 — 건너편에서' }); } },
+      { label: '창고 틈으로 강 쪽 불빛을 지켜본다', sub: '기력 −1 · 사기 +1(건너편 모두)', effect: r => { r.flags['splitFar' + r.turn] = true; (r.griefChoices = r.griefChoices || []).push({ turn: r.turn, text: '건너편에서 밤새 강 쪽 불빛을 지켜보았다' }); line(r, { text: '불빛은 밤새 그대로였다.', d: at(r, 'far').flatMap(m => [chg(r, 'hp', -1, m), chg(r, 'mor', 1, m)]), why: '나뉜 밤 — 건너편에서' }); } },
+    ]; },
+  },
   alone_note: {
     when: run => at(run, 'river').length >= 1 && anyAt(run, 'far') && run.flags.leftBehind && !run.flags.aloneNote, w: 6, art: 'river_night', title: '어부 편의 쪽지', place: '물안 · 빨래터',
     text: run => ['늙은 어부가 그물을 걷다 말고 말한다. "건너편에 쪽지 하나쯤은 전해 줄 수 있어."', `쓸 것이라곤 ${at(run, 'river').length === 1 ? at(run, 'river')[0].name + '의' : '우리'} 주머니 속 몽당연필과 어부가 내준 담뱃갑 안쪽뿐이다.`],
@@ -220,7 +252,7 @@ export const EVENTS = {
     text: () => ['할머니가 정순의 손을 잡는다. "나는 여기 두고 가라. 늙은 걸음이 너희를 잡는다."', '할머니가 버선 속에서 꼬깃한 지폐를 꺼낸다.'],
     choices: () => [
       { label: '"같이 가요."', sub: '신뢰 +1', effect: r => { r.flags.hmAsked = true; line(r, { who: M(r, 'hm'), text: '할머니는 지폐를 도로 버선에 넣었다. "그럼 내 걸음에 맞춰라."', d: [chg(r, 'trust', 1), chg(r, 'mor', 1, M(r, 'hm'))], why: '같이 간다' }); } },
-      { label: '돈을 받고, 꼭 데리러 오겠다고 한다', sub: '돈 +3 · 할머니는 물안에 남는다 · 다음 달 멈춤', effect: r => { r.flags.hmAsked = true; const h = M(r, 'hm'); h.status = 'stayed'; h.lostWhy = `물안 ${lodgingName(r)}에 남았다 — "꼭 데리러 와라"`; h.stayTurn = r.turn; r.flags.stayed = { id: 'hm', name: h.name, turn: r.turn, where: `물안 ${lodgingName(r)}` }; setup(r, 'promise', `${h.name}에게 "꼭 데리러 오겠다"고 했다`); line(r, { who: h, text: `${J(h.name, '가', '이')} 봄이 머리를 오래 쓰다듬었다. 문을 나서며 아무도 뒤를 보지 않았다.`, d: [chg(r, 'money', 3), chg(r, 'trust', -1)], why: `${J(h.name, '는', '은')} 물안에 남는다 — 버선 속 지폐를 우리 손에 쥐여 주었다. "꼭 데리러 와라."` }); } },
+      { label: '돈을 받고, 꼭 데리러 오겠다고 한다', sub: '돈 +3 · 할머니는 물안에 남는다 · 다음 달 멈춤', effect: r => { r.flags.hmAsked = true; const h = M(r, 'hm'); h.status = 'stayed'; h.lostWhy = `물안 ${STAY_PLACE}에 남았다 — "꼭 데리러 와라"`; h.stayTurn = r.turn; h.stayAt = 'river'; r.flags.stayed = { id: 'hm', name: h.name, turn: r.turn, where: `물안 ${STAY_PLACE}` }; setup(r, 'promise', `${h.name}에게 "꼭 데리러 오겠다"고 했다`); line(r, { who: h, text: `${J(h.name, '를', '을')} ${STAY_PLACE}에 모셔다 드렸다. ${J(h.name, '가', '이')} 봄이 머리를 오래 쓰다듬었다. 그 집 문을 나서며 아무도 뒤를 보지 않았다.`, d: [chg(r, 'money', 3), chg(r, 'trust', -1)], why: `${J(h.name, '는', '은')} 물안에 남는다 — 버선 속 지폐를 우리 손에 쥐여 주었다. "꼭 데리러 와라."` }); } },
     ],
   },
 
@@ -250,7 +282,7 @@ export const EVENTS = {
     ],
   },
   gc_dongi: {
-    light: true, when: run => run.preset === 'gicheol' && has(run, 'dy') && M(run, 'dy').loc === 'river' && !run.flags.dongi, w: 4, art: 'boy_scene1', title: '동이의 친구', place: '물안 · 장터', testimony: [8, 17],
+    light: true, when: run => run.preset === 'gicheol' && has(run, 'dy') && M(run, 'dy').loc === 'river' && !['rest', 'cross'].includes(orderOf(run, 'dy')) && !run.flags.dongi, w: 4, art: 'boy_scene1', title: '동이의 친구', place: '물안 · 장터', testimony: [8, 17],
     text: () => ['동이가 장터에서 젊은 경비병과 딱지를 친다. 방언이 안 나오니 아무도 묻지 않는다.'],
     choices: () => [
       { label: '계속 놀게 둔다', sub: '경비병 단서 · 감시 +1', effect: r => { r.flags.dongi = true; const p = r.people.guard; const c0 = p.queue.shift(); const c = c0 ? { kind: c0.kind, key: c0.key, text: clueText(c0, '동이') } : null; if (c) { p.clues.push({ ...c, turn: r.turn, by: '동이', source: 'meet' }); p.met = Math.max(p.met, 1); p.lastMet = r.turn; } line(r, { who: M(r, 'dy'), text: `동이가 들은 말: "${c ? c.text : '경비병은 별말이 없었다.'}"`, d: [chg(r, 'watch.river', 1)], why: '젊은 경비병에 대한 단서 · 아이가 눈에 띄었다' }); } },
@@ -263,7 +295,7 @@ export const EVENTS = {
     when: run => run.preset === 'seokgu' && run.turn <= 1, w: 6, art: 'char_elder', title: '이불 한 채', place: '솔골 · 집', testimony: [14],
     text: () => ['솜이 든 두꺼운 이불과 얇은 홑이불.', '노모를 업으면 손에 들 수 있는 건 하나다.'],
     choices: () => [
-      { label: '두꺼운 이불', sub: '솜옷 +1 · 석구 기력 −1', effect: r => line(r, { who: M(r, 'sg'), text: '어머니를 이불로 싸서 업었다. 어깨가 내려앉았다.', d: [chg(r, 'item.coat', 1), chg(r, 'hp', -1, M(r, 'sg'))], why: '이불이 솜옷 한 벌 몫' }) },
+      { label: '두꺼운 이불', sub: '솜옷 +1 · 석구 기력 −1', effect: r => line(r, { who: M(r, 'sg'), text: '어머니 몫으로 두꺼운 이불을 묶었다. 업고 떠나는 날 이불째 업을 것이다. 어깨가 벌써 무거웠다.', d: [chg(r, 'item.coat', 1), chg(r, 'hp', -1, M(r, 'sg'))], why: '이불이 솜옷 한 벌 몫' }) },
       { label: '홑이불', sub: '흰 천 +1', effect: r => { setup(r, 'gear_cloth', '석구가 흰 홑이불(흰 천)을 챙겼다'); line(r, { who: M(r, 'nm'), text: '가볍다. 노모가 "나는 안 춥다"고 했다. 거짓말이었다.', d: [chg(r, 'item.cloth', 1)], why: '흰 홑이불은 눈 오는 밤 흰 천이 된다' }); } },
     ],
   },
@@ -306,10 +338,10 @@ export const EVENTS = {
   // ---------------- 초반(고향) 사건 풀 ----------------
   firewood: {
     when: run => run.turn <= 1 && anyAt(run, 'home') && !run.flags.firewood, w: 4, art: 'cx_depart_thaw', title: '땔감', place: '솔골 · 뒷산', testimony: [1, 11],
-    text: run => { const m = [...at(run, 'home')].sort((a, b) => b.stats.str - a.stats.str)[0]; return [`${J(m.name, '가', '이')} 뒷산에서 땔감을 지고 내려오다 산림 감독원과 마주쳤다.`, '"요즘 너희 집은 땔감을 왜 이렇게 많이 하냐."']; },
+    text: run => { const m = fwActor(run); return [`${J(m.name, '가', '이')} 뒷산에서 땔감을 지고 내려오다 산림 감독원과 마주쳤다.`, '"요즘 너희 집은 땔감을 왜 이렇게 많이 하냐."']; },
     choices: run => [
       { label: '땔감을 내주고 돌아선다', sub: '아무 일 없다 · 이번 겨울 솔골 집이 춥다(솔골에서 쉬는 사람 기력 회복 −1)', effect: r => { r.flags.firewood = 'gave'; line(r, { text: '지게를 통째로 내려놓았다. 감독원은 아무것도 적지 않았다.', why: '의심 대신 땔감을 잃었다' }); } },
-      { label: '"겨울 준비요" 하고 둘러댄다', sub: '침착 판정 · 실패하면 솔골 감시 +1', effect: r => { r.flags.firewood = 'kept'; const m = [...at(r, 'home')].sort((a, b) => b.stats.calm - a.stats.calm)[0]; const ok = m.stats.calm >= 4 || r.rng() < 0.55; line(r, { who: m, text: ok ? `${J(m.name, '가', '이')} 웃으며 지게를 고쳐 멨다. 감독원은 손을 저었다.` : `${J(m.name, '가', '이')} 대답을 머뭇거렸다. 감독원이 우리 집 쪽을 오래 보았다.`, d: ok ? [] : [chg(r, 'watch.home', 1)], why: `침착 ${m.stats.calm}${ok ? '' : ' — 말이 흔들렸다'}` }); } },
+      { label: '"겨울 준비요" 하고 둘러댄다', sub: '침착 판정 · 실패하면 솔골 감시 +1', effect: r => { const m = fwActor(r); r.flags.firewood = 'kept'; const ok = m.stats.calm >= 4 || r.rng() < 0.55; line(r, { who: m, text: ok ? `${J(m.name, '가', '이')} 웃으며 지게를 고쳐 멨다. 감독원은 손을 저었다.` : `${J(m.name, '가', '이')} 대답을 머뭇거렸다. 감독원이 우리 집 쪽을 오래 보았다.`, d: ok ? [] : [chg(r, 'watch.home', 1)], why: `침착 ${m.stats.calm}${ok ? '' : ' — 말이 흔들렸다'}` }); } },
     ],
   },
   neighbor_kid: {
@@ -366,7 +398,7 @@ export const EVENTS = {
     when: run => anyAt(run, 'river') && run.turn >= 4 && !run.flags.busTalk && !lastMonth(run), w: 4, art: 'ev_market_boy', title: '건너편 말투', place: '물안 · 장터', testimony: [11, 16],
     text: () => ['장터에 강 건너 말투를 쓰는 소금 장수가 왔다. 건너편 버스 검문 이야기를 한다.', '"그쪽 사람들은 \'네\'를 짧게 해. 그리고 옷깃이 달라."'],
     choices: run => [
-      { label: '밤마다 그 말투를 따라 연습한다', sub: '어른 기력 −1 · 건넌 뒤 버스 검문에서 말투 ▼ · 끝에 돌아온다', effect: r => { r.flags.busTalk = 'accent'; r.flags.accentLearned = true; setup(r, 'accent', '물안 장터에서 건너편 말투를 미리 익혔다'); line(r, { text: '"네." "친척 집에 가요." 갈대 움막에서 작은 소리로 백 번.', d: at(r, 'river').filter(m => !isYoung(m)).map(m => chg(r, 'hp', -1, m)), why: '버스 검문은 말투를 본다' }); } },
+      { label: '밤마다 그 말투를 따라 연습한다', sub: '어른 기력 −1 · 건넌 뒤 버스 검문에서 말투 ▼ · 끝에 돌아온다', effect: r => { r.flags.busTalk = 'accent'; r.flags.accentLearned = true; setup(r, 'accent', '물안 장터에서 건너편 말투를 미리 익혔다'); line(r, { text: `"네." "친척 집에 가요." ${lodgingName(r)}에서 작은 소리로 백 번.`, d: at(r, 'river').filter(m => !isYoung(m)).map(m => chg(r, 'hp', -1, m)), why: '버스 검문은 말투를 본다' }); } },
       { label: '건너편 옷 한 벌을 산다', sub: '돈 −2 · 건너편 옷 +1(버스 검문에서 겉모습을 가린다)', need: { money: 2 }, effect: r => { r.flags.busTalk = 'clothes'; r.items.clothes = (r.items.clothes || 0) + 1; setup(r, 'clothes_buy', '물안 장터에서 건너편 옷 한 벌을 샀다'); line(r, { text: '옷깃이 다른 누빔 외투. 짐 맨 밑에 넣었다.', d: [chg(r, 'money', -2), { key: 'item.clothes', label: '건너편 옷', amt: 1 }], why: '버스 검문은 옷을 본다' }); } },
       { label: '그냥 듣기만 한다', effect: r => { r.flags.busTalk = 'no'; line(r, { text: '소금 장수는 다음 장으로 떠났다.', why: '' }); } },
     ],
@@ -388,9 +420,9 @@ export const EVENTS = {
     ],
   },
   kids_play: {
-    light: true, when: run => childAt(run, 'river') && !run.flags.kidsPlay, w: 3, art: 'ev_market_boy', title: '장터 아이들', place: '물안 · 장터 뒤', testimony: [8],
-    text: run => { const k = at(run, 'river').find(m => isYoung(m) && ageOf(m) <= 10); return [`장터 아이들이 공기놀이를 한다. ${J(k.name, '가', '이')} 한참 서서 본다.`]; },
-    choices: run => { const k = at(run, 'river').find(m => isYoung(m) && ageOf(m) <= 10); return [
+    light: true, when: run => childAt(run, 'river') && !run.flags.kidsPlay, w: 3, art: 'ev_market_boy', title: '장터 아이들', place: run => { const k = playKid(run); return ['rest', 'cross'].includes(orderOf(run, k.id)) ? `물안 · ${lodgingName(run)} 문틈` : '물안 · 장터 뒤'; }, testimony: [8],
+    text: run => { const k = playKid(run); return [['rest', 'cross'].includes(orderOf(run, k.id)) ? `장터 아이들이 공기놀이하는 소리가 들린다. 숨어 지내던 ${J(k.name, '가', '이')} 문틈으로 한참 내다본다.` : `장터 아이들이 공기놀이를 한다. ${J(k.name, '가', '이')} 한참 서서 본다.`]; },
+    choices: run => { const k = playKid(run); return [
       { label: '놀게 둔다', sub: `${k.name} 사기 +2 · 감시 +1(낯선 아이가 섞였다)`, effect: r => { r.flags.kidsPlay = true; const kk = M(r, k.id); line(r, { who: kk, text: `${J(kk.name, '가', '이')} 처음으로 소리 내어 웃었다.`, d: [chg(r, 'mor', 2, kk), chg(r, 'watch.river', 1)], why: '아이는 아이들 속에서 숨을 쉰다 — 대신 눈에 띈다' }); } },
       { label: '손을 잡고 데려온다', sub: `${k.name} 사기 −1`, effect: r => { r.flags.kidsPlay = 'no'; const kk = M(r, k.id); line(r, { who: kk, text: `${J(kk.name, '는', '은')} 끝까지 뒤를 돌아보았다.`, d: [chg(r, 'mor', -1, kk)], why: '눈에 띄지 않는 대신 놀지 못했다' }); } },
     ]; },
@@ -400,7 +432,7 @@ for (const [id, e] of Object.entries(EVENTS)) e.id = id;
 
 export const evArt = (ev, run) => typeof ev.art === 'function' ? ev.art(run) : ev.art;
 // 그 달에 꼭 나와야 하는 사건(떠나던 밤·물안의 첫 밤·먼저 간 사람·멈춤)은 제때 모두 나온다(최대 셋). 없으면 하나를 뽑는다.
-const MUST_ORDER = ['loss_wait', 'stay_wait', 'left_behind', 'leave', 'lodging', 'reunion'];
+const MUST_ORDER = ['loss_wait', 'split_far', 'stay_wait', 'left_behind', 'stay_reunion', 'leave', 'lodging', 'reunion'];
 export function pickEvent(run) {
   // 사람을 잃은 달과 그다음 달엔 가벼운 사건(노래·웃음·글자 놀이)을 내지 않는다
   const heavy = run.flags.lossTurn != null && run.turn - run.flags.lossTurn <= 1;

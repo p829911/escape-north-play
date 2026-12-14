@@ -21,6 +21,7 @@ export function afterStart(run) {
   const reunite = turns.length > 1 ? (() => { const late = ms.filter(m => m.crossedTurn === turns[turns.length - 1]); const early = ms.filter(m => m.crossedTurn !== turns[turns.length - 1]); return `${names(late)}${josa(late[late.length - 1].name, '가', '이')} ${MONTHS[turns[turns.length - 1]].num}월에야 둑을 넘어왔다. ${names(early)}${josa(early[early.length - 1].name, '는', '은')} 한참 동안 아무 말도 못 하고 손만 잡았다. 손이 얼음장이었다.`; })() : null;
   A.beats.push({ id: 'arrive', art: SNOW_GROUND(ct) ? 'cx_far_winter' : 'cx_far_spring', title: '건너편', text: [
     `${names(ms)}. 강 건너 마을 끝, 아무도 우리를 모른다.`, ...(reunite ? [reunite] : []),
+    ...(ms.length && ms.every(m => isYoung(m)) ? [ms.length > 1 ? `어른 없이 건넌 아이들이다. ${J([...ms].sort((a, b) => ageOf(b) - ageOf(a))[0].name, '는', '은')} 동생 손을 한 번도 놓지 않았다. 버스표도 옷도 이제 아이가 정한다.` : `어른 없이 건넌 아이 하나. 버스표도 옷도 이제 ${J(ms[0].name, '가', '이')} 정한다.`] : []),
     behind.length ? `${names(behind)}${josa(behind[behind.length - 1].name, '는', '은')} 아직 강 저편에 있다.` : '돌아갈 길은 없다. 여기서도 말투 하나, 옷 한 벌이 우리를 드러낸다.',
     `가진 돈 지폐 ${run.money}장. 다음 고비는 도시로 가는 버스, 그리고 그 안의 검문이다 — 검문은 표·신분, 옷, 말투를 본다.`,
   ], ok: true });

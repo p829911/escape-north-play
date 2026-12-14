@@ -2,7 +2,7 @@
 export const CALLBACKS = {
   letter: { name: '문틈의 편지' },
   egg: { name: '옥이의 달걀' },
-  tip: { name: '흘린 말' },
+  tip: { name: '건너는 날을 말해 준 사람' },
   hens: { name: '대복 아저씨의 닭' },
   money: { name: '숨긴 돈' },
   bread: { name: '역 앞 아이의 빵' },
@@ -39,11 +39,11 @@ export function setup(run, id, text) {
 }
 // ok: 이 회수가 성공(true)·실패(false)·중립(null)인가. 이미 성공으로 돌아온 콜백을 나중의 실패가 덮지 않는다.
 // 콜백 문장은 실제 결과(건넌 사람·돈의 출처·판정에 쓰인 요인)를 확인한 뒤에만 부른다 — consistency가 로그와 대조한다.
-export function payoff(run, id, text, ok = null) {
+export function payoff(run, id, text, ok = null, turn = null) {
   const c = run.cb[id];
   if (!c) return false;
   if (c.payOk === true && ok === false) return false;
-  c.payTurn = run.turn; c.payText = text; c.payOk = ok;
+  c.payTurn = turn ?? run.turn; c.payText = text; c.payOk = ok;
   return true;
 }
 export function cbList(run) {

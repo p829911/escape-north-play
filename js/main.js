@@ -117,7 +117,7 @@ function mainScreen() {
           <div class="brief-head"><b class="serif">${m0.num}월 — 이달의 밤</b><span>강: ${m0.river}</span><span class="note">${m0.note}</span></div>
           ${monthsLeft(run.turn) <= 1 ? `<p class="lastwarn">마지막 달이다. 이달이 끝나면 여정이 끝난다 — 강을 건너지 못한 사람은 남는다.</p>` : monthsLeft(run.turn) === 2 ? `<p class="lastwarn soft">남은 달 둘. 다음 달이 마지막이다.</p>` : ''}
           <div class="nights">${nights.map((n, i) => `<div class="night"><span class="day">${n.day}일</span>${featChips(n)}</div>`).join('')}</div>
-          <details class="mfold" ${WIDE() ? 'open' : ''}><summary>이달의 밤·강·물안 규칙 설명</summary><p class="hint">${riverMs.length ? '날짜 칸은 이달에 고를 수 있는 밤 넷과 그 밤의 조건(눈·비, 그믐, 장날 뒤, 혹한, 종 두 번)이다. 경비 규칙은 이 다섯 조건에 걸린다. 보름은 규칙 조건이 아니다 — 달이 밝아 늘 조금 더 위험하다. 강가에서 그중 하나를 지켜보고, 건너는 날도 이 중에서 고른다.' : alive(run).every(m => m.loc === 'far') ? (run.members.some(m => m.status !== 'ok') ? '남은 사람은 모두 강을 건넜다.' : '모두 강을 건넜다.') : '날짜 칸은 이달의 밤 넷과 그 밤의 조건이다. 물안(강가 마을)에 가야 그 밤 초소를 지켜볼 수 있다.'}</p>
+          <details class="mfold" ${WIDE() ? 'open' : ''}><summary>이달의 밤·강·물안 규칙 설명</summary><p class="hint">${riverMs.length ? '날짜 칸은 이달에 고를 수 있는 밤 넷과 그 밤의 조건(눈·비, 그믐, 장날 뒤, 혹한, 종 두 번)이다. 경비 규칙은 이 다섯 조건에 걸린다. 보름은 규칙 조건이 아니다 — 달이 밝아 늘 조금 더 위험하다. 강가에서 그중 하나를 지켜보고, 건너는 날도 이 중에서 고른다.' : !alive(run).length ? '남은 사람이 없다.' : alive(run).every(m => m.loc === 'far') ? (run.members.some(m => m.status !== 'ok') ? '살아 있는 사람은 모두 강을 건넜다.' : '모두 강을 건넜다.') : '날짜 칸은 이달의 밤 넷과 그 밤의 조건이다. 물안(강가 마을)에 가야 그 밤 초소를 지켜볼 수 있다.'}</p>
           ${seasonStrip(run)}
           <p class="hint river-guide desk-only">${RIVER_GUIDE}. ${DEADLINE}.</p>
           ${riverMs.length ? '<p class="hint">물안 규칙: 낯선 얼굴(13살 이상)이 셋 이상 머물며 그달 장터에 나가면(일·접촉·소문) 감시 +1 · 관찰은 세 번마다 감시 +1 · 숨기·헛간으로 내려가는 감시는 한 달에 −1까지 · 감시 5 수색, 8 이상 매달 한 사람 위험, 10 끝.</p>' : ''}</details>
@@ -154,8 +154,8 @@ function knowHtml(run, plan = null) {
   const K = knowers(run, plan);
   const host = hostOf(run);
   return `<div class="knowbox"><b class="serif">계획을 아는 사람</b>
-    <p><span class="kk">우리가 물안에 있는 걸 아는 사람</span> ${K.here.length ? K.here.map(k => `<em class="kn ${run.people[k.pid].mark}">${esc(k.name)}</em> <small>(${esc(k.why)}${run.cleared?.[k.pid] ? ' · 확인됨: 밀고자 아님' : ''})</small>`).join(' · ') : '<span class="muted">없음</span>'}</p>
-    <p><span class="kk">건널 날을 아는 사람</span> ${K.date.length ? K.date.map(k => `<em class="kn warnk ${run.people[k.pid].mark}">${esc(k.name)}</em> <small>(${esc(k.why)}${run.cleared?.[k.pid] ? ' · 확인됨: 밀고자 아님' : ''})</small>`).join(' · ') : '<span class="muted">없음</span>'}</p>
+    <p><span class="kk">우리가 물안에 있는 걸 아는 사람</span> ${K.here.length ? K.here.map(k => `<em class="kn ${run.people[k.pid].mark}">${esc(k.name)}</em> <small>(${esc(k.why)})</small>`).join(' · ') : '<span class="muted">없음</span>'}</p>
+    <p><span class="kk">건널 날을 아는 사람</span> ${K.date.length ? K.date.map(k => `<em class="kn warnk ${run.people[k.pid].mark}">${esc(k.name)}</em> <small>(${esc(k.why)})</small>`).join(' · ') : '<span class="muted">없음</span>'}</p>
     ${host ? `<p class="fine warn">${esc(J(PEOPLE[host].name, '는', '은'))} 숙소 주인이라 우리 준비를 볼 수 있다 → 건너는 달에 여기 묵으면 날을 알 수 있다. 막으려면 건너는 달에 숙소를 옮긴다(거짓 날짜는 주인에게는 안 먹힌다).</p>` : ''}
     <p class="fine">누설 규칙: 밀고자는 거처를 아는 달엔 반드시 흘린다(감시 +1, 수색대가 물자를 가져갈 수 있다). 날까지 알면 반드시 매복이다 — 그 사람의 길로 건너거나, 그 사람 집에서 준비할 때.</p></div>`;
 }
@@ -244,7 +244,7 @@ function notebookModal() {
     const ids = Object.keys(PEOPLE).filter(pid => run.people[pid].met || run.people[pid].clues.length || REGIONS[PEOPLE[pid].region] && alive(run).some(m => m.loc === PEOPLE[pid].region));
     body = `<div class="pcards">${Object.keys(PEOPLE).map(pid => { const P = PEOPLE[pid], p = run.people[pid]; const known = ids.includes(pid); return `<div class="pcard ${p.mark}">
       <img src="${img(P.art)}" alt="" width="80" height="80"><div class="pc"><b class="serif">${P.name}</b><span class="role">${P.role} · ${REGIONS[P.region].name} · 만남 ${p.met}${p.told ? ' · <em class="told">우리 사정을 안다</em>' : ''}</span>
-      ${run.revealedAll ? `<p class="truth ${p.informant ? 'inf' : 'ok'}"><b>정답: ${p.informant ? '밀고자였다' : '밀고자가 아니었다'}</b></p>` : run.cleared?.[pid] ? `<p class="truth ok"><b>확인됨: 밀고자 아님</b> — ${esc(run.cleared[pid].why)}</p>` : ''}
+      ${run.revealedAll ? `<p class="truth ${p.informant ? 'inf' : 'ok'}"><b>정답: ${p.informant ? '밀고자였다' : '밀고자가 아니었다'}</b></p>` : ''}
       ${known ? `<p class="prof">${P.profile}</p><ul>${p.clues.map(c => `<li><span class="src">${MONTHS[Math.min(c.turn, LAST_TURN)].num}월 · ${esc(c.by)}</span>${esc(c.text)}</li>`).join('') || '<li class="muted">단서 없음</li>'}</ul>` : '<p class="muted">아직 모른다</p>'}
       ${pid !== 'chief' || p.met ? `<div class="marks">${[['trust', '믿음'], ['unknown', '모름'], ['doubt', '의심']].map(([k, l]) => `<button class="mk ${p.mark === k ? 'on' : ''}" data-act="mark" data-pid="${pid}" data-v="${k}">${l}</button>`).join('')}</div>` : ''}</div></div>`; }).join('')}</div>
       <p class="fine">말이 안 맞는 단서가 둘 이상 풀리지 않으면 의심할 만하다. 의심스러운 일도 다시 만나면 풀리는 경우가 있다. 밀고자는 한 명일 수도, 둘일 수도 있다. 도움(감자·옷·주소)을 준다고 밀고자가 아닌 건 아니다.</p>
@@ -304,12 +304,14 @@ function planModal() {
       const mark = f => f.dir ? (f.dir > 0 ? (f.size === '크게' ? '▲▲ ' : '▲ ') : (f.size === '크게' ? '▼▼ ' : '▼ ')) : '· ';
       const li = f => `<li class="${f.dir > 0 ? 'up' : f.dir < 0 ? 'down' : ''} ${f.leak ? 'leak' : ''} ${f.fact ? 'fact' : ''}">${mark(f)}${f.fact ? '<b class="conf">확인됨</b> ' : f.hyp ? '<b class="hypb">내 가설</b> ' : f.trust ? '<b class="hypb">내 판단</b> ' : ''}${esc(f.hyp ? f.t.replace('강둑 기본: 내 가설: ', '강둑 기본: ') : f.t)}${f.dir ? ` <small>(위험을 ${f.size} ${f.dir > 0 ? '키움' : '줄임'})</small>` : f.small ? ' <small>(영향 작음)</small>' : ''}</li>`;
       const top = [...pr.factors].filter(f => f.dir).sort((a, b) => Math.abs(b.delta || 0) - Math.abs(a.delta || 0)).slice(0, 3);
-      return `<div class="riskbox lv-${lvCls(pr.level)}"><h4>예상 위험: <b>${pr.level}</b>${pr.ifWrong ? ` <small>(가설이 틀리면 ${pr.ifWrong})</small>` : ''}${pr.ifTrustWrong ? ` <small>(믿음이 틀리면 ${pr.ifTrustWrong})</small>` : ''}</h4>
+      return `<div class="riskbox lv-${lvCls(pr.level)}"><h4>예상: 한 사람당 <b>${pr.level}</b> <small>(이런 밤 ${pr.freq})</small>${pr.ifWrong ? ` <small>(가설이 틀리면 ${pr.ifWrong})</small>` : ''}${pr.ifTrustWrong ? ` <small>(믿음이 틀리면 ${pr.ifTrustWrong})</small>` : ''}</h4>
+        ${pr.n > 1 ? `<p class="who-risk">${['', '', '둘', '셋', '넷', '다섯'][pr.n] || pr.n + '명'} 중 누구라도 못 건널 가능성: <em class="lv lv-${lvCls(pr.anyLevel)}">${pr.anyLevel}</em> <small>(이런 밤 ${pr.anyFreq})</small></p>` : ''}
+        ${pr.ev ? `<p class="who-risk">경비 가설 ${esc(pr.ev.text)}${pr.ev.confirmed ? ' — 확인된 조건(강둑 위험 ▼)' : ' — 아직 확인 안 됨(●●● 관찰 또는 2건이면 확인)'}</p>` : ''}
         <p class="who-risk">단계마다 쌓인다: ${pr.stages.map(x => `${x.name} <em class="lv lv-${lvCls(x.word)}">${x.word}</em>`).join(' · ')}</p>
         <p class="who-risk">사람마다: ${pr.people.map(x => `<em class="lv lv-${lvCls(x.level)}">${esc(x.name)} ${x.level}</em>${x.why.length ? `<small>(${esc(x.why.join('·'))})</small>` : ''}`).join(' ')}</p>
         <ul class="top3">${top.map(li).join('')}</ul>
         <details class="why-fold" ${window.innerWidth > 760 ? 'open' : ''}><summary>근거 전부 (${pr.factors.length}줄)</summary><ul>${pr.factors.map(li).join('')}</ul></details>
-        ${pr.iceKnown ? '' : '<p class="fine warn">이달 얼음·물 상태는 계절로 짐작했다. 늙은 어부를 만나거나 어부의 그물 창고에 묵으면 곳마다 정확히 안다.</p>'}<p class="fine">등급은 '한 사람이 이 밤 건너지 못할 가능성'이다(사람마다 위 표시). 출발·강둑·얼음·물을 실제 판정과 같은 셈으로 본 짐작 — ▲▲/▲는 그 줄을 빼면 등급이 크게/약간 내려가는 것. 경비는 <b>확인됨</b>(건넌 사람이 본 것) &gt; <b>내 가설</b> 순으로 본다. '믿음' 표시는 내 판단이라 틀렸을 수 있다.</p></div>`; })()}
+        ${pr.iceKnown ? '' : '<p class="fine warn">이달 얼음·물 상태는 계절로 짐작했다. 늙은 어부를 만나거나 어부의 그물 창고에 묵으면 곳마다 정확히 안다.</p>'}<details class="why-fold"><summary>등급 읽는 법</summary><p class="fine">'한 사람당'은 한 사람이 이 밤 건너지 못할 가능성, '누구라도'는 무리 중 한 명이라도 빠질 가능성이다. 이 예상과 실제 판정은 <b>같은 셈·같은 입력(이달 초 상태)</b>이다 — 판정은 여기에 '계획 때 모르던 것'(실제 경비·물살·누가 알렸나)과 '건너며 고른 것'만 더한다. ▲▲/▲는 그 줄을 빼면 한 사람의 가능성이 크게/약간 내려가는 것. 경비는 <b>확인됨</b>(건넌 사람이 본 것) &gt; <b>내 가설</b> 순으로 본다. '믿음' 표시는 내 판단이라 틀렸을 수 있다. 이달 명령으로 바뀌는 감시·물자·기력은 다음 달 건너기부터 셈한다.</p></details></div>`; })()}
     <div class="prow"><h4>누가 <small class="who-sum">건널 사람 ${d.who.length}명${d.who.length ? ': ' + d.who.map(id => memberById(run, id).name).join(', ') : ''}${riverMs.filter(m => !d.who.includes(m.id)).length ? ` · 물안에 남는 사람: ${riverMs.filter(m => !d.who.includes(m.id)).map(m => m.name).join(', ')}` : ''}</small></h4><div class="seg who">${riverMs.map(m => { const on = d.who.includes(m.id); return `<button class="sg ${on ? 'on' : 'off'}" data-act="pw" data-v="${m.id}" ${m.hp <= 0 ? 'disabled' : ''} aria-pressed="${on}"><i class="check" aria-hidden="true">${on ? '✓' : ''}</i><img src="${img(m.art)}" alt="" width="40" height="40"><b>${m.name} <em class="wtag">${m.hp <= 0 ? '못 일어남' : on ? '건넌다' : '남는다'}</em></b><span>체력 ${m.stats.str} · 침착 ${m.stats.calm} · 기력 ${m.hp}${m.traits.length ? ' · ' + m.traits.map(t => TRAITS[t].name).join('·') : ''}</span></button>`; }).join('')}</div>
       <p class="fine">카드를 눌러 넣고 뺀다(✓ = 건넌다). 건너는 사람은 이달 다른 명령을 하지 않는다. ${left <= 1 ? '이달이 마지막이다 — 남는 사람은 이번 여정에서 강을 건너지 못한다.' : '남은 사람은 물안에 남아 다음 달 다시 계획할 수 있다.'}</p></div>
     ${knowHtml(run, d)}
@@ -376,7 +378,7 @@ function partialScreen() {
     <div class="art dim" style="background-image:url(${img('beat_far')})"></div><div class="grain"></div>
     <div class="wrap">
       <h2 class="serif">건넌 사람이 본 것</h2>
-      <p class="lead">${esc(P.who.join(', '))}${josaW(P.who[P.who.length - 1])} 강을 건넜다. ${esc(remain.map(m => m.name).join(', '))}${josaW2(remain[remain.length - 1]?.name || '')} 아직 물안에 있다.</p>
+      <p class="lead">${esc(P.who.join(', '))}${josaW(P.who[P.who.length - 1])} 강을 건넜다. ${['river', 'home'].map(l => { const r = remain.filter(m => m.loc === l); return r.length ? `${esc(r.map(m => m.name).join(', '))}${josaW2(r[r.length - 1].name)} 아직 ${l === 'river' ? '물안' : '솔골'}에 있다.` : ''; }).join(' ')}${run.members.filter(m => m.status === 'stayed').map(m => ` ${esc(J(m.name, '는', '은'))} ${esc(m.lostWhy?.split(' — ')[0] || '물안에 남았다')}.`).join('')}</p>
       <div class="rv-rules"><div class="rv right"><span class="hk">확인됨</span><p class="serif truth">${esc(P.fact)}</p><p class="mine">수첩 › 관찰 기록에 <b>확인됨</b>으로 적었다. 건너기 계획은 이 초소를 가설 대신 이 사실로 셈한다.</p></div></div>
       <p class="fine">나머지 규칙과 누가 밀고자였는지는 마지막 사람까지 결말이 난 뒤에 공개된다 — 남은 사람의 추리는 계속된다.</p>
       <div class="foot"><button class="btn" data-act="afterpartial">물안의 달로 돌아간다</button></div>
