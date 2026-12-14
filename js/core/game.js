@@ -134,14 +134,15 @@ export function commandsFor(run, m) {
   const RG = restGain(run, m);
   if (m.hp <= 0) return [{ id: 'rest', label: '숨기·쉬기', sub: `기력이 바닥났다 — 쉬어야 한다 · 기력 +${RG.hp}${RG.note} · 식량이 모자라면 −1` }];
   if (m.griefTurn === run.turn) return [{ id: 'rest', label: '기다린다', sub: `${(m.griefFor || run.flags.lossNames || []).join(', ')}의 소식을 기다린다 — 이달은 다른 명령을 받지 않는다 · 기력 +${RG.hp}${RG.note}` }];
-  if (loc === 'river') out.push({ id: 'observe', label: '강가 관찰', needs: 'night', sub: (() => { const e = m.stats.eye + (m.traits.includes('bright') ? 1 : 0); return `밤 하나를 지켜본다 · 초소 ${e >= 3 ? '셋 다' : '둘'} · 감시 ${e >= 4 ? '+0' : e === 3 ? '+0 (보름이면 +1)' : '+1'}`; })() });
-  out.push({ id: 'rumor', label: '소문 듣기', sub: loc === 'river' ? '규칙 실마리 또는 사람 단서 (헛소문 섞임)' : loc === 'far' ? '다음 고비(버스 검문) 이야기' : '강가 사정 · 이웃 이야기' });
+  const small = child && ageOf(m) <= 10; // 10살 이하 아이는 관찰·소문 명령이 없다(숨어 지낸다)
+  if (loc === 'river' && !small) out.push({ id: 'observe', label: '강가 관찰', needs: 'night', sub: (() => { const e = m.stats.eye + (m.traits.includes('bright') ? 1 : 0); return `밤 하나를 지켜본다 · 초소 ${e >= 3 ? '셋 다' : '둘'} · 감시 ${e >= 4 ? '+0' : e === 3 ? '+0 (보름이면 +1)' : '+1'}`; })() });
+  if (!small) out.push({ id: 'rumor', label: '소문 듣기', sub: loc === 'river' ? '규칙 실마리 또는 사람 단서 (헛소문 섞임)' : loc === 'far' ? '다음 고비(버스 검문) 이야기' : '강가 사정 · 이웃 이야기' });
   const carried = m.traits.includes('carried');
   if (!child && !carried) out.push({ id: 'work', label: '일', sub: `돈 +${wageOf(run, m)}${m.stats.hand >= 4 ? '(손재주 +1)' : m.stats.hand <= 1 ? '(손재주 −1)' : ''}${m.loc !== 'far' && month(run).wage > 0 ? '(수확철 +1)' : ''}${loc === 'home' ? '' : ' · 감시 +1'}${month(run).cold ? ' · 기력 −1(바깥일)' : ''}` });
   if (loc === 'river' && !child && !m.traits.includes('elder')) out.push({ id: 'smuggle', label: '밀수 짐 나르기', sub: `돈 +${wageOf(run, m, true)} · 감시 +2` });
   if (loc !== 'far' && !child && !carried) out.push({ id: 'prepare', label: '준비', needs: 'item', sub: '물자 하나 (솜옷·흰 천·장대·밧줄·식량) · 건너기에는 다음 달부터 쓴다(건너는 밤은 이달 초 물자로 셈한다)' });
   if (REGIONS[loc].contacts.length && !child) out.push({ id: 'contact', label: '접촉', needs: 'person', sub: `${talkative(m) ? '한 달에 두 사람(말주변) 또는 한 사람에게 단서 둘' : '한 사람 · 단서 하나'} · 만나면 그 사람이 우리 거처를 안다(날은 모른다) · 부탁·흥정 · 수첩에서 '의심'으로 표시한 사람에게 거짓 날짜${loc === 'river' ? ' · 어부를 만나면 다음 달·그다음 달 얼음 상태를 안다' : ''}` });
-  out.push({ id: 'rest', label: '숨기·쉬기', sub: `기력 +${RG.hp}${RG.note} · 사기 +1 · 감시 −1(숨기·헛간으로 내려가는 감시는 한 달에 −1까지)` });
+  out.push({ id: 'rest', label: '숨기·쉬기', sub: `기력 +${RG.hp}${RG.note} · 사기 +1 · 감시 −1(숨기·헛간으로 내려가는 감시는 한 달에 −1까지)${small ? ` · ${ageOf(m)}살 아이는 관찰·소문·일을 맡기지 않는다 — 어른 곁에 숨어 지낸다` : ''}` });
   if (loc === 'home') out.push({ id: 'move', label: '물안으로 이동', sub: (m.traits.includes('carried') ? '업어 줄 사람(체력 4 이상)이 같은 달에 가거나 이미 물안에 있어야 한다(검문소에서 마중해 업는다) · ' : '') + (run.pass ? '통행증 — 검문소 감시 +0' : '강가 마을로 · 이번 달 도착하는 무리 전체 감시(물안) +1') + ' · 이동한 달엔 건너기 명단에 들 수 없다(다음 달부터) · 물안에 낯선 얼굴(13살 이상) 셋 이상이면 매달 감시 +1' });
   return out;
 }
@@ -182,13 +183,25 @@ export function setCommand(run, mid, cmd, arg = null) {
   m.cmd = cmd; m.arg = arg;
 }
 
+// ---------- 달 시작 사건(이달 초 일은 보고 전에) ----------
+// 처음 떠나는 달: '떠나던 밤'을 명령 해결 전에 보여 준다(보고 뒤에 '이달 초' 사건이 나오던 순서 문제)
+export function preMonthEvent(run) {
+  if (run.flags.firstMoveTurn != null || run.flags.leaveDone) return null;
+  if (!alive(run).some(m => m.loc === 'home' && m.cmd === 'move')) return null;
+  run.flags.firstMoveTurn = run.turn; run.flags.leavePre = run.turn;
+  run.cur = newReport(run); run.cur.pre = true;
+  run.seenEvents.push('leave'); run.pendingEvent = 'leave'; run.eventQueue = [];
+  return EVENTS.leave;
+}
 // ---------- 월말 해결 ----------
 export function endMonth(run) {
   const t = run.turn;
-  run.cur = newReport(run);
+  const pre = run.cur && run.cur.pre && run.cur.turn === t ? run.cur : null;
+  run.cur = pre || newReport(run); run.cur.pre = false;
   // 건너편에 닿은 사람은 숨어서 기다린다(명령·식량 없음). 남은 사람이 모두 건너거나 6월이 끝나면 '건넌 뒤' 장면으로.
   const acts = alive(run).filter(m => m.loc !== 'far').map(m => ({ m, cmd: m.cmd || 'rest', arg: m.arg }));
-  const tl = { turn: t, cmds: acts.map(a => ({ who: a.m.name, cmd: a.cmd, arg: a.arg })), results: [], events: [] };
+  const tl = { turn: t, cmds: acts.map(a => ({ who: a.m.name, cmd: a.cmd, arg: a.arg })), results: [], events: run.preEvents || [] };
+  run.preEvents = null;
   run.stats.commands += acts.length;
   // 업혀야 하는 사람은 업어 줄 사람(체력 4 이상)이 같은 달에 가거나 이미 물안에 있어야 이동한다
   const strongThere = m => m.stats.str >= 4 && (m.loc === 'river' || acts.some(a => a.m === m && a.cmd === 'move'));
@@ -255,6 +268,8 @@ function resolve(run, m, cmd, arg) {
   else if (cmd === 'move') {
     m.loc = 'river'; m.arrivedTurn = run.turn;
     if (run.flags.firstMoveTurn == null) run.flags.firstMoveTurn = run.turn;
+  // 어른 없이 혼자 움직이는 아이(13살 이하)는 검문소에서 눈에 띈다
+  if (isYoung(m) && !run.pass && !alive(run).some(x => x !== m && !isYoung(x) && x.cmd === 'move')) line(run, { who: m, text: `${J(m.name, '는', '은')} 혼자 검문소 줄에 섰다. 어른 없이 선 아이를 경비가 오래 보았다. ${J(m.name, '는', '은')} 일러 둔 대로 \"이모 집에 가요\"만 되풀이했다.`, d: [chg(run, 'watch.river', 1)], why: '어른 없이 움직이는 아이는 눈에 띈다 — 검문소에서 감시 +1' });
     if (run.flags.firstArriveTurn == null) { run.flags.firstArriveTurn = run.turn; const K = run.keyPath, tx = `"${POSTS[K.post].name} 둑 아래 갈대 수로로 들어가는 숨은 길이 있대. 그 길을 아는 건 ${PEOPLE[K.holders[0]].name} 아니면 ${PEOPLE[K.holders[1]].name}뿐이라더라." — 검문소 앞 짐꾼`; news(run, { kind: 'rumor', text: tx }); run.rumors.push({ turn: run.turn, text: tx, kind: 'public' }); }
     if (!run.pass) run.arrivals = (run.arrivals || 0) + 1;
     const carrierM = m.traits.includes('carried') ? run.members.filter(x => x !== m && x.status === 'ok' && x.stats.str >= 4 && (x.loc === 'river' || x.cmd === 'move')).sort((a, b) => b.stats.str - a.stats.str)[0] : null;
@@ -472,7 +487,7 @@ function upkeep(run) {
     line(run, { text: '식량이 떨어졌다. 모두 허기진 채 잠들었다.', d: dd, why: `식량 ${had} < 필요 ${need}` });
   }
   // 물안 숙소: 값·따뜻함·누가 아는가
-  const rv = ms.filter(m => m.loc === 'river');
+  const rv = ms.filter(m => m.loc === 'river' && m.arrivedTurn !== run.turn); // 이달 말에 닿은 사람은 숙소 정산을 다음 달부터(숙소는 첫 밤에 고른다)
   if (rv.length) {
     let L = run.flags.lodging || 'reed';
     const cost = L === 'inn' ? Math.ceil(rv.length / 2) : L === 'oki' ? 1 : 0;
@@ -488,7 +503,7 @@ function upkeep(run) {
     if (L === 'reed') {
       const coldR = month(run).cold || month(run).num === 11;
       const outside = rv.filter(m => !m.restedThisMonth);
-      if (coldR && outside.length) line(run, { text: '갈대밭 움막은 바람만 겨우 막았다.', d: outside.map(m => chg(run, 'hp', -1, m)), why: `추운 달 움막 — 아무도 모르는 대신 춥다 · 쉬지 않고 움직인 사람(${outside.map(m => m.name).join(', ')})은 몸이 녹지 않았다(쉰 사람은 서로 붙어 버텼다)` });
+      if (coldR && outside.length) line(run, { text: '갈대밭 움막은 바람만 겨우 막았다.', d: outside.map(m => chg(run, 'hp', -1, m)), why: `추운 달 움막 — 아무도 모르는 대신 춥다 · 쉬지 않고 움직인 사람(${outside.map(m => m.name).join(', ')})은 몸이 녹지 않았다${rv.some(m => m.restedThisMonth) ? '(쉰 사람은 서로 붙어 버텼다)' : ''}` });
       if (run.watch.river >= 4 && run.rng() < 0.35) line(run, { text: '둑길 수색대가 움막 가까이 갈대를 헤집고 지나갔다.', d: [chg(run, 'watch.river', 1)], why: `물안 감시 ${run.watch.river} ≥ 4 — 움막은 수색에 드러난다` });
     }
     if (L === 'ferry' && run.turn + 1 <= LAST_TURN) iceTold(run, run.turn + 1, 'lodging');
@@ -634,7 +649,10 @@ export function applyEventChoice(run, idx) {
   if (!ch || !choiceOk(run, ch)) return [];
   const before = run.cur.lines.length;
   ch.effect(run);
-  run.timeline[run.timeline.length - 1]?.events.push({ id: ev.id, title: ev.title, choice: ch.label });
+  if (run.cur.pre) (run.preEvents = run.preEvents || []).push({ id: ev.id, title: ev.title, choice: ch.label });
+  else run.timeline[run.timeline.length - 1]?.events.push({ id: ev.id, title: ev.title, choice: ch.label });
+  // 선택지에 적힌 사기 +가 이미 가득해 결과에 안 보이면 그렇다고 적는다
+  if (/사기 \+/.test(ch.sub || '') && !run.cur.lines.slice(before).some(l => l.d.some(d => /사기/.test(d.label || '') && d.amt > 0))) { const last = run.cur.lines[run.cur.lines.length - 1]; if (last && last !== run.cur.lines[before - 1]) last.why = (last.why ? last.why + ' · ' : '') + '사기는 이미 가득 차 있었다(5)'; }
   run.pendingEvent = run.eventQueue?.length ? run.eventQueue.shift() : null;
   return run.cur.lines.slice(before);
 }

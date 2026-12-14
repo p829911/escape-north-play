@@ -621,3 +621,14 @@ details.mfold.panel { margin-top: .5rem; }
 .evch .btn[disabled] { opacity: .45; cursor: not-allowed; }
 
 .preset .diff { font-size: .8rem; margin-top: .3rem; color: var(--muted); } .preset .diff.d-hard b { color: #e0a07a; } .preset .diff b { color: #d8c08a; }
+
+/* v10: 선택지 제목이 좁은 왼쪽 칸에 한두 단어씩 세로로 쌓이던 문제 — 제목 위, 설명 아래로 */
+.evch .btn, .beat-actions .btn, .pbtns .btn, .cmds .opt { flex-direction: column; align-items: flex-start; gap: 2px; }
+.evch .btn small, .beat-actions .btn small, .pbtns .btn small { margin-top: 0; }
+.paper .ph span.serif { white-space: nowrap; }
+.basis .basis-top { font-size: 12.5px; color: var(--muted); margin: 4px 0 2px; }
+.basis details.why-fold ul { margin: 4px 0 0 16px; font-size: 12.5px; }
+@media (max-width: 860px) {
+  /* 토스트는 지도 위 '지난달' 줄을 가리지 않게 아래 행동 줄 바로 위로 */
+  .toast { position: fixed; top: auto; bottom: calc(118px + env(safe-area-inset-bottom)); }
+}

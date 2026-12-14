@@ -1,6 +1,6 @@
 // UI: 화면 그리기와 입력. 규칙·수치는 core/*에 있다.
 import { PRESETS, REGIONS, POSTS, FEATURES, MONTHS, STATS, TRAITS, ITEMS, PEOPLE, HAZARD, ICE_WORD, LAST_TURN, RIVER_GUIDE, DEADLINE, monthsLeft, SNOW_GROUND, ageOf } from './core/data.js';
-import { newRun, endMonth, closeMonth, rollEvent, applyEventChoice, nextMonth, alive, at, memberById, month, monthName, commandsFor, setCommand, serviceAvail, prepCost, hypMarks, checkEnd, J, talkative, setLodging, farNote, choiceOk } from './core/game.js';
+import { preMonthEvent, newRun, endMonth, closeMonth, rollEvent, applyEventChoice, nextMonth, alive, at, memberById, month, monthName, commandsFor, setCommand, serviceAvail, prepCost, hypMarks, checkEnd, J, talkative, setLodging, farNote, choiceOk } from './core/game.js';
 import { knowers, lodgingAvail, LODGING, hostOf } from './core/knowledge.js';
 import { GIFTS, giftReady } from './core/people.js';
 import { nightLabel, STATE_WORD, recordFits } from './core/rules.js';
@@ -170,7 +170,7 @@ function recapHtml(run) {
 }
 function memberCard(m) {
   const run = G.run;
-  if (m.loc === 'far') return `<div class="member farwait"><img src="${img(m.art)}" alt="" width="64" height="64"><div class="mbody"><div class="mtop"><b class="serif">${m.name}</b><span class="role">${m.role}</span><span class="loc">${REGIONS.far.name}</span></div><p class="farnote">${esc(farNote(run))}</p></div></div>`;
+  if (m.loc === 'far') { const first = alive(run).find(x => x.loc === 'far') === m; return `<div class="member farwait"><img src="${img(m.art)}" alt="" width="64" height="64"><div class="mbody"><div class="mtop"><b class="serif">${m.name}</b><span class="role">${m.role}</span><span class="loc">${REGIONS.far.name}</span></div><p class="farnote">${first ? esc(farNote(run)) : '건너편에서 숨어 지낸다 — 명령 없음(위 카드 참고)'}</p></div></div>`; }
   const cmd = m.cmd ? CMD_NAME[m.cmd] + argLabel(m) : '명령 없음';
   return `<button class="member ${G.sel === m.id ? 'sel' : ''} ${m.cmd ? 'set' : ''}" data-act="member" data-id="${m.id}">
     <img src="${img(m.art)}" alt="" width="64" height="64">
@@ -319,11 +319,11 @@ function planModal() {
       return `<div class="riskbox lv-${lvCls(pr.level)}"><h4>예상: 한 사람당 <b>${pr.level}</b> <small>(이런 밤 ${pr.freq})</small>${pr.ifWrong ? ` <small>(가설이 틀리면 ${pr.ifWrong})</small>` : ''}${pr.ifTrustWrong ? ` <small>(믿음이 틀리면 ${pr.ifTrustWrong})</small>` : ''}</h4>
         ${pr.n > 1 ? `<p class="who-risk">${['', '', '둘', '셋', '넷', '다섯'][pr.n] || pr.n + '명'} 중 누구라도 못 건널 가능성: <em class="lv lv-${lvCls(pr.anyLevel)}">${pr.anyLevel}</em> <small>(이런 밤 ${pr.anyFreq})</small></p>` : ''}
         ${pr.ev ? `<p class="who-risk">경비 가설 ${esc(pr.ev.text)}${pr.ev.confirmed ? (pr.factors.some(f => f.key === 'bank.confirm') ? ' — 확인된 조건, 이 밤과 같은 조건을 본 적 있다(강둑 위험 ▼)' : ' — 확인됨 · 다만 이 밤과 같은 조건은 본 적 없다(▼ 없음)') : ` — 아직 확인 안 됨(${esc(pr.ev.need || '●●● 관찰 또는 2건이면 확인')})`}</p>` : ''}
-        <p class="who-risk">단계마다 쌓인다: ${pr.stages.map(x => `${x.name} <em class="lv lv-${lvCls(x.word)}">${x.word}</em>`).join(' · ')}</p>
+        <p class="who-risk">단계마다 쌓인다: ${pr.stages.map(x => `${x.name} <em class="lv lv-${lvCls(x.word)}">${x.word}</em>`).join(' · ')}${pr.stages.every(x => x.word === '낮음') && pr.level !== '낮음' ? ` <small>— 한 사람이 세 단계를 모두 넘어야 하므로 단계마다 낮아도 합치면 ${pr.level}${pr.n > 1 ? `, 여럿이면 '누구라도'는 더 크다` : ''}</small>` : ''}</p>
         <p class="who-risk">사람마다: ${pr.people.map(x => `<em class="lv lv-${lvCls(x.level)}">${esc(x.name)} ${x.level}</em>${x.why.length ? `<small>(${esc(x.why.join('·'))})</small>` : ''}`).join(' ')}</p>
         <ul class="top3">${top.map(li).join('')}</ul>
         <details class="why-fold" ${window.innerWidth > 760 ? 'open' : ''}><summary>근거 전부 (${pr.factors.length}줄)</summary><ul>${pr.factors.map(li).join('')}</ul></details>
-        ${pr.iceKnown ? '' : '<p class="fine warn">이달 얼음·물 상태는 계절로 짐작했다. 늙은 어부를 만나거나 어부의 그물 창고에 묵으면 곳마다 정확히 안다.</p>'}<details class="why-fold"><summary>등급 읽는 법</summary><p class="fine">'한 사람당'은 한 사람이 이 밤 건너지 못할 가능성, '누구라도'는 무리 중 한 명이라도 빠질 가능성이다. 이 예상과 실제 판정은 <b>같은 셈·같은 입력(이달 초 상태)</b>이다 — 판정은 여기에 '계획 때 모르던 것'(실제 경비·물살·누가 알렸나)과 '건너며 고른 것'만 더한다. ▲▲/▲는 그 줄을 빼면 한 사람의 가능성이 크게/약간 내려가는 것. 경비는 <b>확인됨</b>(건넌 사람이 본 것) &gt; <b>내 가설</b> 순으로 본다. '믿음' 표시는 내 판단이라 틀렸을 수 있다. 이달 명령으로 바뀌는 감시·물자·기력은 다음 달 건너기부터 셈한다.</p></details></div>`; })()}
+        ${pr.iceKnown ? '' : '<p class="fine warn">이달 얼음·물 상태는 계절로 짐작했다. 늙은 어부를 만나거나 어부의 그물 창고에 묵으면 곳마다 정확히 안다.</p>'}<details class="why-fold"><summary>등급 읽는 법</summary><p class="fine">'한 사람당'은 한 사람이 이 밤 건너지 못할 가능성, '누구라도'는 무리 중 한 명이라도 빠질 가능성이다. 이 예상과 실제 판정은 <b>같은 셈·같은 입력(이달 초 상태)</b>이다 — 판정은 여기에 '계획 때 모르던 것'(실제 경비·물살·누가 알렸나)과 '건너며 고른 것'만 더한다. ▲▲/▲는 그 줄 하나가 한 사람이 못 건널 가능성을 바꾸는 크기다 — ▲▲는 스무 번에 한 번꼴 이상, ▲는 그보다 작게(절대 기준). 같은 줄이라도 그달 강 상태·다른 줄과 겹쳐 크기가 달라질 수 있다. 경비는 <b>확인됨</b>(건넌 사람이 본 것) &gt; <b>내 가설</b> 순으로 본다. '믿음' 표시는 내 판단이라 틀렸을 수 있다. 이달 명령으로 바뀌는 감시·물자·기력은 다음 달 건너기부터 셈한다.</p></details></div>`; })()}
     <div class="prow"><h4>누가 <small class="who-sum">건널 사람 ${d.who.length}명${d.who.length ? ': ' + d.who.map(id => memberById(run, id).name).join(', ') : ''}${riverMs.filter(m => !d.who.includes(m.id)).length ? ` · 물안에 남는 사람: ${riverMs.filter(m => !d.who.includes(m.id)).map(m => m.name).join(', ')}` : ''}</small></h4><div class="seg who">${riverMs.map(m => { const on = d.who.includes(m.id); return `<button class="sg ${on ? 'on' : 'off'}" data-act="pw" data-v="${m.id}" ${(run.monthStart?.hp?.[m.id] ?? m.hp) <= 0 ? 'disabled' : ''} aria-pressed="${on}"><i class="check" aria-hidden="true">${on ? '✓' : ''}</i><img src="${img(m.art)}" alt="" width="40" height="40"><b>${m.name} <em class="wtag">${(run.monthStart?.hp?.[m.id] ?? m.hp) <= 0 ? '못 일어남 — 건널 수 없다' : on ? '건넌다' : '남는다'}</em></b><span>체력 ${m.stats.str} · 침착 ${m.stats.calm} · 기력 ${m.hp}${m.traits.length ? ' · ' + m.traits.map(t => TRAITS[t].name).join('·') : ''}</span></button>`; }).join('')}</div>
       <p class="fine">카드를 눌러 넣고 뺀다(✓ = 건넌다). 건너는 사람은 이달 다른 명령을 하지 않는다. ${left <= 1 ? '이달이 마지막이다 — 남는 사람은 이번 여정에서 강을 건너지 못한다.' : '남은 사람은 물안에 남아 다음 달 다시 계획할 수 있다.'}</p></div>
     ${knowHtml(run, d)}
@@ -353,7 +353,7 @@ function reportModal() {
   return `<div class="paper event"><div class="evart" style="background-image:url(${img(seasonArt(evArt(ev, run), run.turn))})"></div>
     <header class="ph"><span class="serif">${ev.title}</span><small>${esc(evPlace(ev, run))}</small></header>
     <div class="evtext serif">${ev.text(run).map(s => `<p>${esc(s)}</p>`).join('')}</div>
-    ${res ? `<ul class="lines">${res.map(l => lineHtml(l)).join('')}</ul><footer><button class="btn" data-act="rpdone">${run.pendingEvent ? '이어서 — ' + esc(EVENTS[run.pendingEvent].title) : '다음 달로'}</button></footer>`
+    ${res ? `<ul class="lines">${res.map(l => lineHtml(l)).join('')}</ul><footer><button class="btn" data-act="rpdone">${run.pendingEvent ? '이어서 — ' + esc(EVENTS[run.pendingEvent].title) : G.preFlow ? `그리고 ${MONTHS[Math.min(run.turn, LAST_TURN)].num}월 한 달 — 월말 보고로` : '다음 달로'}</button></footer>`
       : `<div class="evch">${ev.choices(run).map((c, i) => { const okc = choiceOk(run, c); return `<button class="btn" data-act="evch" data-i="${i}" ${okc ? '' : 'disabled'}>${esc(c.label)}${c.sub ? `<small>${esc(c.sub)}${okc ? '' : ` — ${c.need?.money != null && run.money < c.need.money ? `돈이 모자란다(가진 돈 ${run.money})` : '식량이 모자란다'}`}</small>` : ''}</button>`; }).join('')}</div>`}
   </div>`;
 }
@@ -361,6 +361,17 @@ function lineHtml(l) {
   return `<li class="${l.tag ? 't-' + l.tag : ''}">${l.art ? `<img src="${img(l.art)}" alt="" width="28" height="28">` : '<span class="dot"></span>'}<div><p>${esc(l.text)} ${deltaChips(l.d)}</p>${l.why ? `<p class="why">${esc(l.why)}</p>` : ''}</div></li>`;
 }
 
+// 판정 근거: 요약(종합 + 가장 큰 요인 둘) + '근거 전부' 접기 — 폰에서 10줄 넘게 펼쳐지던 문단
+function basisHtml(basis) {
+  if (!basis) return '';
+  const i = basis.lastIndexOf(' → ');
+  if (i < 0) return `<p class="basis"><b>판정 근거</b> ${esc(basis)}</p>`;
+  const head = basis.slice(0, i), tail = basis.slice(i + 3);
+  const items = head.split(' · ').filter(Boolean);
+  const rank = t => /^▲▲|^▼▼/.test(t) ? 0 : /▲▲|▼▼/.test(t) ? 1 : /^▲|^▼/.test(t) ? 2 : 3;
+  const top = [...items].map((t, k) => ({ t, k })).sort((a, b) => rank(a.t) - rank(b.t) || a.k - b.k).slice(0, 2).filter(x => rank(x.t) < 3);
+  return `<div class="basis"><p><b>판정 근거</b> ${esc(tail)}</p>${top.length ? `<p class="basis-top">${top.map(x => esc(x.t)).join('<br>')}</p>` : ''}<details class="why-fold"><summary>근거 전부 (${items.length}줄)</summary><ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details></div>`;
+}
 // ---------------- 건너기 연출 ----------------
 function crossScreen() {
   const run = G.run, cs = G.cs;
@@ -376,7 +387,7 @@ function crossScreen() {
     <div class="beat-card">
       <h3 class="serif">${b ? b.title : ''}</h3>
       ${b ? b.text.map(s => `<p class="serif">${esc(s)}</p>`).join('') : ''}
-      ${b?.basis ? `<p class="basis"><b>판정 근거</b> ${esc(b.basis)}</p>` : ''}
+      ${basisHtml(b?.basis)}
       <div class="beat-actions">${!atLast ? '<button class="btn" data-act="csnext">계속</button>' : cs.pending ? cs.pending.options.map(o => `<button class="btn" data-act="cschoice" data-v="${o.id}">${esc(o.label)}<small>${esc(o.sub || '')}</small></button>`).join('') : `<button class="btn" data-act="${cs.done ? 'csdone' : 'csnext'}">${cs.done ? (cs.crossed.length ? '건넌 뒤' : '돌아간다') : '계속'}</button>`}</div>
     </div>
   </section>`;
@@ -387,7 +398,7 @@ function partialScreen() {
   const run = G.run, P = G.partial;
   const remain = alive(run).filter(m => m.loc !== 'far');
   return `<section class="screen reveal scroll">
-    <div class="art dim" style="background-image:url(${img('beat_far')})"></div><div class="grain"></div>
+    <div class="art dim" style="background-image:url(${img(SNOW_GROUND(run.turn) ? 'beat_far' : 'cx_far_spring')})"></div><div class="grain"></div>
     <div class="wrap">
       <h2 class="serif">건넌 사람이 본 것</h2>
       <p class="lead">${esc(P.who.join(', '))}${josaW(P.who[P.who.length - 1])} 강을 건넜다. ${['river', 'home'].map(l => { const r = remain.filter(m => m.loc === l); return r.length ? `${esc(r.map(m => m.name).join(', '))}${josaW2(r[r.length - 1].name)} 아직 ${l === 'river' ? '물안' : '솔골'}에 있다.` : ''; }).join(' ')}${run.members.filter(m => m.status === 'stayed').map(m => ` ${esc(J(m.name, '는', '은'))} ${esc(m.lostWhy?.split(' — ')[0] || '물안에 남았다')}.`).join('')}</p>
@@ -405,7 +416,7 @@ function revealScreen() {
   const R = reveal(run);
   const last = run.crossings[run.crossings.length - 1];
   return `<section class="screen reveal scroll">
-    <div class="art dim" style="background-image:url(${img('beat_far')})"></div><div class="grain"></div>
+    <div class="art dim" style="background-image:url(${img((() => { const c = run.crossings.filter(x => x.crossed.length).pop() || run.crossings[run.crossings.length - 1]; return c && !SNOW_GROUND(c.turn) ? 'cx_far_spring' : 'beat_far'; })())})"></div><div class="grain"></div>
     <div class="wrap">
       <h2 class="serif">그 강의 규칙</h2>
       <p class="lead">${(() => { const cs = run.crossings.filter(x => x.crossed.length); return cs.length ? `${cs.map(c => `${nightLabel(c.turn, c.night)} · ${c.plan.method === 'broker' ? '브로커 길' : POSTS[c.plan.post].place}`).join(' / ')}. 건너고 나서야 알게 된 것들.` : '아무도 강을 건너지 못했다. 끝나고 나서야 알게 된 것들.'; })()}</p>
@@ -442,7 +453,7 @@ function reviewScreen() {
       <div class="fates">${arrived.map(m => fate(m, '건넜다')).join('')}${behind.map(m => fate(m, m.status === 'stayed' ? '남았다' : '건너지 못하고 남았다')).join('')}${lost.map(m => fate(m, `돌아오지 않았다 — ${m.lostWhy || ''}`)).join('')}</div>
       ${run.flags.stayed ? `<div class="losses stayed"><p class="serif">${MONTHS[Math.min(run.flags.stayed.turn, LAST_TURN)].num}월, ${esc(J(run.flags.stayed.name, '는', '은'))} ${esc(run.flags.stayed.where)}에 남았다. "꼭 데리러 와라." — 그 약속은 아직 지키지 못했다.</p></div>` : ''}
       ${(run.losses || []).length ? `<div class="losses">${run.losses.map(l => `<p class="serif">${MONTHS[Math.min(l.turn, LAST_TURN)].num}월, ${esc(l.names.join(', '))}${J(l.names[l.names.length - 1], '는', '은').slice(-1)} 돌아오지 않았다. ${esc(l.where)}.</p>`).join('')}${(run.griefChoices || []).map(g => `<p class="serif">${MONTHS[Math.min(g.turn, LAST_TURN)].num}월, ${esc(g.text.replace(/\.$/, ''))}.</p>`).join('')}${run.afterGrief && !(run.griefChoices || []).some(g => g.far) ? `<p class="serif">건너편에서: ${esc(run.afterGrief.text)}</p>` : ''}<p class="fine">그 뒤의 일은 이 게임에서 그리지 않는다. 남은 사람들은 그 밤을 셈하지 않고는 다음 달을 시작할 수 없었다.</p></div>` : ''}
-      ${(run.crossMarks || []).length || run.flags.lightFirst ? `<div class="losses marks">${(run.crossMarks || []).map(x => `<p class="serif">${MONTHS[x.turn].num}월 강에서: ${esc(x.text)}</p>`).join('')}${run.flags.lightFirst ? `<p class="serif">${MONTHS[run.flags.lightFirst.turn].num}월, ${esc(J(run.flags.lightFirst.name, '를', '을'))} 먼저 얼음 위로 보냈다. 무사했지만, 그 뒷모습은 남았다.</p>` : ''}</div>` : ''}
+      ${(run.crossMarks || []).length || run.flags.lightFirst ? `<div class="losses marks">${(run.crossMarks || []).map(x => `<p class="serif">${MONTHS[x.turn].num}월 강에서: ${esc(x.text)}</p>`).join('')}${run.flags.lightFirst ? `<p class="serif">${MONTHS[run.flags.lightFirst.turn].num}월, ${esc(J(run.flags.lightFirst.name, '를', '을'))} 먼저 ${SNOW_GROUND(run.flags.lightFirst.turn) && run.flags.lightFirst.turn <= 4 && run.flags.lightFirst.turn >= 1 ? '얼음' : '물'} 위로 보냈다. 무사했지만, 그 뒷모습은 남았다.</p>` : ''}</div>` : ''}
       <h3 class="serif">달마다</h3>
       <div class="timeline">${run.timeline.map(tl => `<div class="tm"><b class="serif">${MONTHS[Math.min(tl.turn, LAST_TURN)].num}월</b>
         <ul>${tl.cmds.map(c => `<li><span>${c.who}</span> ${CMD_NAME[c.cmd]}</li>`).join('')}</ul>
@@ -454,8 +465,8 @@ function reviewScreen() {
       <ul class="cbs">${cbs.map(c => `<li class="${c.payText ? 'paid' : ''}"><span class="cbm">${MONTHS[Math.min(c.setupTurn, LAST_TURN)].num}월</span>${esc(c.setupText)}<span class="arrow">${c.payText ? '→' : '…'}</span>${c.payText ? `<span class="cbm">${c.payAfter ? '건넌 뒤' : MONTHS[Math.min(c.payTurn, LAST_TURN)].num + '월'}</span>${esc(c.payText)}` : '<span class="muted">아직 돌아오지 않았다</span>'}</li>`).join('') || '<li class="muted">심어 둔 선택이 없다.</li>'}</ul>
       ${missed.length ? `<h3 class="serif">놓친 것</h3><ul class="plain">${missed.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
       ${avoided.length ? `<h3 class="serif">피한 것</h3><ul class="plain">${avoided.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
-      <h3 class="serif">같은 갈림길의 다른 무리</h3><p class="muted small">지난 판들의 무리다. 판마다 규칙도, 밀고자도 달랐다.</p>
-      <ul class="others">${mem.slice(-6).reverse().map(e => `<li><b>${esc(e.group)}</b> · ${esc(e.cross || '건너지 못했다')} · '믿음' 표시: ${esc(e.trusted || '없음')} · <span class="muted">${esc(e.line)}</span></li>`).join('')}
+      <h3 class="serif">같은 갈림길의 다른 무리</h3><p class="muted small">지난 판들의 무리다(처음 몇 줄은 기억 벽 예시). 판마다 규칙도, 밀고자도 달랐다.</p>
+      <ul class="others">${mem.slice(-6).reverse().map(e => `<li><b>${esc(e.group)}</b>${e.seed < 0 ? ' <small class="muted">(기억 벽 예시로 지어낸 무리 — 고를 수 없다)</small>' : ''} · ${esc(e.cross || '건너지 못했다')} · '믿음' 표시: ${esc(e.trusted || '없음')} · <span class="muted">${esc(e.line)}</span></li>`).join('')}
       ${mem.length ? '' : '<li class="muted">아직 기억 벽에 다른 무리가 없다.</li>'}</ul>
       <div class="foot"><button class="btn" data-act="towall">기억 벽에 남기고 다른 무리로</button></div>
     </div>
@@ -467,7 +478,7 @@ function wallScreen() {
   return `<section class="screen wall scroll">
     <div class="art dim" style="background-image:url(${img('memorial')})"></div><div class="grain"></div>
     <div class="wrap"><h2 class="serif">기억 벽</h2><p class="lead">앞서 간 무리들이 남긴 말.</p>
-      <ul class="wall-list">${mem.slice().reverse().map(e => `<li><b class="serif">${esc(e.group)}</b><span>${esc(e.line)}</span>${e.note ? `<em>"${esc(e.note)}"</em>` : ''}</li>`).join('')}</ul>
+      <ul class="wall-list">${mem.slice().reverse().map(e => `<li><b class="serif">${esc(e.group)}${e.seed < 0 ? ' <small>(예시)</small>' : ''}</b><span>${esc(e.line)}</span>${e.note ? `<em>"${esc(e.note)}"</em>` : ''}</li>`).join('')}</ul>
       <div class="foot"><button class="btn" data-act="choose">무리를 고른다</button><button class="btn quiet" data-act="title">처음으로</button></div></div>
   </section>`;
 }
@@ -484,7 +495,7 @@ function afterScreen() {
   else if (A.step === 'kid') act = `<h4 class="ask serif">버스가 아직 서 있다</h4>${kidOptions(run).map(o => `<button class="btn" data-act="afkid" data-v="${o.id}">${esc(o.label)}<small>${esc(o.sub)}</small></button>`).join('')}`;
   else if (A.step === 'grief') act = `<h4 class="ask serif">다음 준비 전에</h4>${griefOptions(run).map(o => `<button class="btn" data-act="afgrief" data-v="${o.id}">${esc(o.label)}<small>${esc(o.sub)}</small></button>`).join('')}`;
   else if (A.step === 'prep') act = prepHtml(run);
-  else if (A.step === 'bus') act = `<h4 class="ask serif">${run.flags.pathFrom && !run.people[run.flags.pathFrom].informant ? (A.ticket ? '둘째 정류장에서 내려 둑길로 검문소를 돌았다. 그 너머에서 탄 다음 버스 — 그 버스에도 제복이 올라탄다. 다만 짧게 훑고 지나가는 검문이다.' : '표 없이 걸어서, 검문소는 둑길로 돌았다. 그 너머 정류장에서 버스에 올랐다 — 그 버스에도 제복이 올라탄다. 다만 짧게 훑고 지나가는 검문이다.') : '제복이 버스에 올라탄다. 손전등이 좌석을 하나씩 훑는다.'}</h4><details class="why-fold"><summary>검문 예상(가만히 앉아 있을 때): <b>${busRisk(run, A).level}</b> — 준비 표 다시 보기</summary>${busPreviewHtml(run, A)}</details>${busOptions(run).map(o => `<button class="btn" data-act="afbus" data-v="${o.id}">${esc(o.label)}<small>${esc(o.sub)} · <em class="lv lv-${lvCls(o.level)}">예상 ${o.level}</em></small></button>`).join('')}`;
+  else if (A.step === 'bus') act = `<h4 class="ask serif">${run.flags.pathFrom && !run.people[run.flags.pathFrom].informant ? (A.ticket ? '둘째 정류장에서 내려 둑길로 검문소를 돌았다. 그 너머에서 탄 다음 버스 — 그 버스에도 제복이 올라탄다. 다만 짧게 훑고 지나가는 검문이다.' : '표 없이 걸어서, 검문소는 둑길로 돌았다. 그 너머 정류장에서 버스에 올랐다 — 그 버스에도 제복이 올라탄다. 다만 짧게 훑고 지나가는 검문이다.') : '제복이 버스에 올라탄다. 손전등이 좌석을 하나씩 훑는다.'}</h4><details class="why-fold"><summary>검문 예상(가만히 앉아 있을 때): <b>${busRisk(run, A).level}</b> — 준비 표 다시 보기</summary>${busPreviewHtml(run, A)}</details>${busOptions(run).map(o => `<button class="btn" data-act="afbus" data-v="${o.id}">${esc(o.label)}<small>${esc(o.sub)} · <em class="lv lv-${lvCls(o.level)}">예상 ${o.level}</em> ${esc(o.rel || '')}</small></button>`).join('')}`;
   else act = `<button class="btn" data-act="afdone">여정 돌아보기</button>`;
   const rail = ['건너편', '숨을 곳', '정류장', '버스 검문'];
   const cur = { arrive: 0, hide: 1, trap: 1, prep: 2, bus: 3, kid: 3, grief: A.step === 'prep' ? 1 : A.step === 'arrive' ? 0 : 3 }[b.id] ?? 0;
@@ -494,7 +505,7 @@ function afterScreen() {
     <div class="beat-card">
       <h3 class="serif">${b.title}</h3>
       ${b.text.map(s => `<p class="serif">${esc(s)}</p>`).join('')}
-      ${b.basis ? `<p class="basis"><b>판정 근거</b> ${esc(b.basis)}</p>` : ''}
+      ${basisHtml(b.basis)}
       <p class="party">${far.map(m => `<img src="${img(m.art)}" alt="${m.name}" title="${m.name}" width="32" height="32">`).join('')}<span>${far.map(m => m.name).join(', ')} · 돈 ${run.money}</span></p>
       <div class="beat-actions">${act}</div>
     </div>
@@ -508,7 +519,7 @@ const COVER_W = { ok: '막음', part: '반쯤', bad: '드러남' };
 function busPreviewHtml(run, prep, choice = null) {
   const R = busRisk(run, prep, choice);
   return `<div class="riskbox bus-risk lv-${lvCls(R.level)}"><h4>검문 예상 위험: <b>${R.level}</b> <small>${choice ? '' : '(가만히 앉아 있을 때)'}</small></h4>
-    <table class="cover"><thead><tr><th></th><th>표·신분</th><th>옷</th><th>말투</th><th>예상</th></tr></thead><tbody>${R.people.map(x => `<tr><td>${esc(x.m.name)}</td>${['papers', 'look', 'speech'].map(k => `<td class="cv cv-${x.cover[k]}" title="${COVER_W[x.cover[k]]}">${COVER[x.cover[k]]} <small>${COVER_W[x.cover[k]]}</small></td>`).join('')}<td><em class="lv lv-${lvCls(x.level)}">${x.level}</em></td></tr>`).join('')}</tbody></table>
+    <table class="cover"><thead><tr><th></th><th>표·신분</th><th>옷</th><th>말투</th><th>예상</th></tr></thead><tbody>${R.people.map(x => `<tr><td>${esc(x.m.name)}</td>${['papers', 'look', 'speech'].map(k => `<td class="cv cv-${x.cover[k]}" title="${COVER_W[x.cover[k]]}">${COVER[x.cover[k]]} <small>${COVER_W[x.cover[k]]}${x.cover[k] !== 'ok' && x.why?.[k] ? ` — ${esc(x.why[k])}` : ''}</small></td>`).join('')}<td><em class="lv lv-${lvCls(x.level)}">${x.level}</em></td></tr>`).join('')}</tbody></table>
     ${(() => { const li = f => `<li class="${f.dir > 0 ? 'up' : f.dir < 0 ? 'down' : ''}">${f.dir ? (f.dir > 0 ? '▲ ' : '▼ ') : '· '}${esc(f.t)}${f.dir ? ` <small>(위험을 ${f.size} ${f.dir > 0 ? '키움' : '줄임'})</small>` : ''}</li>`; const top = R.factors.filter(f => f.dir > 0).slice(0, 2).concat(R.factors.filter(f => f.dir < 0).slice(0, 1)); return `<ul class="top3">${top.map(li).join('')}</ul><details class="why-fold" ${WIDE() ? 'open' : ''}><summary>근거 전부 (${R.factors.length}줄)</summary><ul>${R.factors.map(li).join('')}</ul></details>`; })()}
     <p class="fine">검문은 표·신분, 옷, 말투를 본다. ✓ 막음 · △ 반쯤 · ✗ 드러남. 전체 예상은 '누구 하나라도 내려질' 가능성이다 — 사람마다 낮아도 여럿이면 쌓인다.</p></div>`;
 }
@@ -525,7 +536,7 @@ function prepHtml(run) {
       ${P.earn ? tg('work', d.work, `하루 일하고 간다 (+${P.earn}장)`, `${P.workers.map(m => m.name).join(', ')} 기력 −1 · 마을 사람들이 얼굴을 본다(위험 약간 ▲)`, '표·옷 살 돈') : ''}
       ${P.passHave ? `<div class="sg tgl on fixed"><b><i class="box">✓</i>정 반장의 통행증</b><span>고향에서 받아 둔 통행증</span><em class="blocks">막는 것: 표·신분 검사</em></div>` : P.passBuy ? tg('pass', d.pass, `도시 통행증 사본 (${P.passBuy}장)`, '한 사장 쪽지 집주인이 판다', '표·신분 검사') : ''}
       ${P.tailor ? tg('mend', d.mend, '가진 옷을 이쪽 식으로 고쳐 입는다', `${P.tailor.name}(손재주 ${P.tailor.stats.hand}) 기력 −1 · 공짜`, '옷(반쯤)') : ''}
-      ${tg('practice', d.practice, '밤새 이쪽 말투를 연습한다', '"네", "친척 집에 가요"만 · 무릎에 앉는 아이 말고 모두 기력 −1 · 공짜', '말투(반쯤)')}
+      ${tg('practice', d.practice, '밤새 이쪽 말투를 연습한다', `"네", "친척 집에 가요"만 · ${P.people.some(m => ageOf(m) <= 10) ? '무릎에 앉는 아이 말고 모두' : '모두'} 기력 −1 · 공짜`, '말투(반쯤)')}
       ${P.seatPair ? tg('seat', d.seat, `${J(P.seatPair.shaky.name, '를', '을')} ${P.seatPair.calm.name} 옆에 앉힌다`, `침착 ${P.seatPair.calm.stats.calm}인 ${J(P.seatPair.calm.name, '가', '이')} 대신 대답한다 · 공짜`, `${P.seatPair.shaky.name}의 말투`) : ''}
       ${tg('bribe', d.bribe, '검문 때 쥐여 줄 지폐 2장', d.bribe && !c.bribe ? `돈이 모자라 빠진다 — 표·통행증·옷을 먼저 산다(남는 돈 ${c.left})` : '버스에서 "지폐를 끼워 내민다"를 고를 수 있다', '표·옷(검문 때)')}
     </div>
@@ -558,7 +569,7 @@ app.addEventListener('click', e => {
     case 'wall': go(() => { G.screen = 'wall'; }, 'wall'); break;
     case 'preset': G.presetSel = +el.dataset.i; render(); break;
     case 'start': go(() => { G.prep = null; G.planDraft = null; G.run = newRun(PRESETS[G.presetSel].id, seedFromUrl()); G.screen = 'main'; G.modal = null; G.toast = `${month(G.run).num}월. ${G.run.group} — 구성원을 눌러 명령을 내린다.`; }, 'map'); break;
-    case 'member': if (G.modal === 'report' || G.modal === 'deadlast' || G.run.endedTurn === G.run.turn) break; G.sel = el.dataset.id; G.step = null; G.modal = 'cmd'; render(); break;
+    case 'member': if (G.modal === 'report' || G.modal === 'deadlast' || G.preFlow || G.run.endedTurn === G.run.turn) break; G.sel = el.dataset.id; G.step = null; G.modal = 'cmd'; render(); break;
     case 'close': if (G.modal === 'report' || G.modal === 'deadlast') break; G.modal = null; G.step = null; render(); break;
     case 'pickcmd': {
       const v = el.dataset.v;
@@ -613,7 +624,7 @@ app.addEventListener('click', e => {
       break;
     }
     case 'evch': { G.lastEvent = run.pendingEvent; const before = run.cur.lines.length; applyEventChoice(run, +el.dataset.i); G.eventResult = run.cur.lines.slice(before); sfx.paper(); render(); break; }
-    case 'rpdone': if (run.pendingEvent) { G.eventResult = null; G.lastEvent = null; sfx.paper(); render(); } else finishMonth(); break;
+    case 'rpdone': if (run.pendingEvent) { G.eventResult = null; G.lastEvent = null; sfx.paper(); render(); } else if (G.preFlow) { G.preFlow = false; G.modal = null; G.eventResult = null; G.lastEvent = null; endTurnCore(); } else finishMonth(); break;
     case 'lodge': setLodging(run, el.dataset.v); G.toast = `숙소: ${LODGING[el.dataset.v].name} — 이달 말부터`; render(); break;
     case 'hyptab': G.modal = 'notebook'; G.tab = 'hyp'; render(); break;
     case 'afgrief': if (!run.after?.grief) break; chooseGrief(run, el.dataset.v); sfx.paper(); go(() => {}, null); break;
@@ -664,7 +675,14 @@ app.addEventListener('change', e => {
 function endTurn() {
   const run = G.run;
   // 두 번 누름 방지: 한 달은 한 번만 넘긴다(페이드 중 다시 눌러 달을 건너뛰던 문제)
-  if (run.endedTurn === run.turn || G.modal === 'report' || G.modal === 'deadlast') return;
+  if (run.endedTurn === run.turn || G.modal === 'report' || G.modal === 'deadlast' || G.preFlow) return;
+  // 이달 초 사건(떠나던 밤)은 보고 전에
+  if (preMonthEvent(run)) { G.preFlow = true; G.modal = 'report'; G.page = 1; G.eventResult = null; sfx.paper(); render(); return; }
+  endTurnCore();
+}
+function endTurnCore() {
+  const run = G.run;
+  if (run.endedTurn === run.turn) return;
   run.endedTurn = run.turn;
   sfx.paper();
   const plan = run.plan;

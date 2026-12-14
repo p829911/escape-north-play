@@ -11,6 +11,8 @@ export const REF = { bank: 0.08, ice: 0.12 };
 export const PATROL = 0.36; // 새 교대 순찰 시간을 모르면 강둑 위험에 더해진다
 export const SAVE = { rope: 0.8, strong: 0.65, none: 0.3 };
 export const RISK_CUT = [0.05, 0.15, 0.3];
+// ▲▲/▲ 기준은 절대값: 그 줄 하나가 한 사람의 가능성을 스무 번에 한 번꼴(0.05) 이상 바꾸면 '크게', 그 아래(백 번에 한 번 이상)는 '약간' — 달마다 같은 줄이 ▲와 ▲▲를 오가지 않게
+export const SIZE_BIG = 0.05;
 export const riskWord = p => p < RISK_CUT[0] ? '낮음' : p < RISK_CUT[1] ? '보통' : p < RISK_CUT[2] ? '위험' : '매우 위험';
 // 빈도 말(퍼센트 대신): 이런 밤 N번이면 한 번꼴
 export function freqWord(p) {
@@ -151,6 +153,7 @@ export function buildFactors(run, d, view = {}) {
   }
   // 목발 걸음: 함께 가면 무리 전체가 강둑에 오래 머문다(장대는 물·얼음의 불리만 없앤다) — 증언 #2 「먼저 가라」
   { const cr = party.find(m => m.traits.includes('crutch')); if (cr) add(n > 1 ? { key: 'bank.crutch', stage: 'bank', mul: 1.35, t: `${cr.name}의 목발 걸음에 맞춘다 — ${n === 2 ? '둘이' : '무리 전체가'} 강둑에 오래 머문다(장대로는 줄지 않는다)` } : { key: 'bank.crutch', stage: 'bank', mul: 1.15, t: `${cr.name}: 목발로 둑을 내려간다 — 느리다` }); }
+  if (run.flags.signal && run.turn > run.flags.signal.turn && run.members.some(m => m.status === 'ok' && m.loc === 'far')) add({ key: 'bank.signal', stage: 'bank', mul: 0.8, t: `건너편에서 먼저 건넌 사람들이 손전등으로 둑 상황을 알려 준다(${MONTHS[Math.min(run.flags.signal.turn, MONTHS.length - 1)].num}월부터 지켜본 초소 불빛)` });
   if (n > 2) add({ key: 'bank.size', stage: 'bank', mul: 1 + (n - 2) * 0.08, t: `${n}명이 함께 둑을 기어 내려간다` });
   // 날을 아는 사람(계획: 믿음/의심/모름으로 기대값 · 판정: 실제로 알렸나)
   const K = knowers(run, d);
@@ -267,7 +270,7 @@ export function sizeFactors(M) {
     const delta = base.total - w.total;
     f.delta = delta;
     if (Math.abs(delta) < 0.01) { f.dir = 0; f.small = true; f.size = null; }
-    else { f.dir = delta > 0 ? 1 : -1; f.size = Math.abs(delta) >= Math.max(0.05, 0.18 * base.total) ? '크게' : '약간'; }
+    else { f.dir = delta > 0 ? 1 : -1; f.size = Math.abs(delta) >= SIZE_BIG ? '크게' : '약간'; }
   }
   return { planF, base };
 }
@@ -291,7 +294,7 @@ export function truthModel(run, d, view) {
     const now = evalFactors({ ...M, F: cur.map(x => x.cat === 'seen2' ? { ...x } : x) }, new Set(), ['seen', 'seen2', 'choice']).total;
     const delta = now - prev; prev = now;
     f.delta = delta;
-    if (Math.abs(delta) < 0.01) { f.dir = 0; f.size = null; } else { f.dir = delta > 0 ? 1 : -1; f.size = Math.abs(delta) >= Math.max(0.05, 0.18 * plan.E.total) ? '크게' : '약간'; }
+    if (Math.abs(delta) < 0.01) { f.dir = 0; f.size = null; } else { f.dir = delta > 0 ? 1 : -1; f.size = Math.abs(delta) >= SIZE_BIG ? '크게' : '약간'; }
   }
   return { plan, M, real, hidden: extra.filter(f => f.cat === 'hidden'), chosen: extra.filter(f => f.cat === 'choice') };
 }

@@ -114,7 +114,7 @@ export const PRESETS = [
     ],
   },
   {
-    id: 'gicheol', name: '기철 형제', line: '형과 목발 짚은 동생, 이웃 소년.', why: '"쓸모없는 놈"이라는 말을 들은 날, 형이 같이 가자고 했다.',
+    id: 'gicheol', name: '기철 형제', line: '형과 목발 짚은 동생, 역 앞 계단에서 자던 이웃 소년.', why: '"쓸모없는 놈"이라는 말을 들은 날, 형이 같이 가자고 했다. 부모 없이 역 앞에서 자던 동이도 따라나섰다.',
     testimony: [2, 8, 9], money: 3, food: 7, diff: '보통', diffWhy: '눈썰미 5인 동생 · 목발(장대가 필요) · 셋이라 가볍다',
     members: [
       { id: 'gc', name: '기철', role: '형 · 28', art: 'p_brother_big', stats: { str: 5, eye: 2, hand: 3, calm: 3, talk: 2 }, traits: ['strong'], leader: true },

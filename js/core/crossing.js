@@ -1,12 +1,12 @@
 // 건너기: 계획 검증 → 비트 4개(출발·강둑·얼음/물·건너편). 비트마다 판정 근거 줄.
 import { POSTS, HAZARD, ICE_WORD, MONTHS, PEOPLE, FEATURES, SNOW_GROUND, clamp } from './data.js';
-import { trueState, nightLabel, ruleText, skyOf, KIND_NAME } from './rules.js';
+import { trueState, nightLabel, ruleText, skyOf, KIND_NAME, moonPhase } from './rules.js';
 import { crossArt, riverKind } from './art.js';
 import { josa } from './josa.js';
 import { chg, line, alive, at, memberById, J, month, registerLoss } from './game.js';
 import { setup, payoff } from './callbacks.js';
 import { caughtScene } from './loss.js';
-import { leakCheck, knowers, dateWhy } from './knowledge.js';
+import { leakCheck, knowers, dateWhy, hostOf as LODGING_HOST } from './knowledge.js';
 import { clueText } from './people.js';
 import { LAST_TURN } from './data.js';
 import { planModel, truthModel, evalFactors, buildFactors, assumedState, BASE, REF, RISK_CUT, riskWord, freqWord, hazardTrue, hazWord, stateTrue, STATE_LINE, factorLine, snap, isStrong, PATROL } from './risk.js';
@@ -121,12 +121,17 @@ function traitBeats(run, party, onIce, hired, cs) {
 function beat(cs, b) { b.basis = b.factors ? (b.warn ? '지금 위험: ' + basisText(b.factors, b.p ?? 0, false) : basisText(b.factors, b.p ?? 0)) : (b.basis || ''); cs.beats.push(b); return b; }
 
 const snowWord = turn => SNOW_GROUND(turn) ? '눈' : '비';
+// 달 모양 말은 날짜의 실제 위상에서(그믐 사흘 전에 '반달'이라 하지 않게)
+export function moonWord(run, night) {
+  const ph = moonPhase(run.moonBase, night.turn ?? run.turn, night.day);
+  return ph < 5 ? '초승달' : ph < 10.5 ? '반달' : ph < 14.8 ? '차오르는 달' : ph < 20 ? '기우는 달' : ph < 24.5 ? '반달' : '가는 그믐달';
+}
 function skyLine(run, night) {
   const sky = skyOf(night);
   if (sky === 'cloud') return SNOW_GROUND(run.turn) ? '눈발이 발자국을 덮어 주었다. 달은 보이지 않았다.' : '빗소리가 발소리를 덮었다. 달은 보이지 않았다.';
   if (sky === 'moon') return '보름달이 골목을 하얗게 비췄다. 그림자가 길었다.';
   if (night.phase === 'new') return '달이 없는 밤이었다. 발밑만 겨우 보였다.';
-  return '반달이 구름 사이로 들락거렸다.';
+  return `${moonWord(run, night)}이 구름 사이로 들락거렸다.`;
 }
 // 강 상태 한 줄(얼음/녹는 강/불어난 물/여울물)
 function riverPrompt(turn) {
@@ -318,7 +323,7 @@ export function stepCrossing(run, cs, choice = null) {
     const head = { light: `${lightFirst?.name}의 작은 뒷모습이 먼저 멀어졌다.${cs.back.includes(lightFirst?.id) ? '' : ' 건너편에서 손을 흔들었다.'}`, crawl: onIce ? (one ? `${J(party[0].name, '는', '은')} 엎드려 기었다. 얼음이 볼에 붙었다.` : '다 같이 엎드려 기었다. 얼음이 볼에 붙었다.') : (one ? `${J(party[0].name, '는', '은')} 물살을 비스듬히 받으며 한 걸음씩 옮겼다.` : (carried && party.length === 2 ? `${J(carrierOf(party, carried).name, '가', '이')} ${J(carried.name, '를', '을')} 업고 한 걸음씩 옮겼다. 물이 옷 속으로 스몄다.` : '서로 허리끈을 잡고 한 걸음씩 옮겼다. 물이 옷 속으로 스몄다.')), wait: onIce ? '얼음 소리가 멎을 때까지 숨을 셌다.' : '물살이 잦을 때까지 숨을 셌다.' }[choice];
     const calmLine = onIce ? (one ? '빠지지 않았다.' : '아무도 빠지지 않았다.') : (one ? '휩쓸리지 않았다.' : '아무도 휩쓸리지 않았다.');
     const bb = beat(cs, { id: 'ice', art: crossArt({ turn: T, night, beat: 'ice', outcome: choice, n: party.length, rope: !!items.rope }), title: onIce ? '얼음' : '물', text: [head, ...traitBeats(run, party, onIce, hired, cs), ...(out.length ? out : [calmLine]), ...(cs.lightCost ? [cs.lightCost] : [])], ok: !out.length, tags: { river: rk, sky: skyOf(night), n: party.length } });
-    bb.basis = stageBasis(TM, 'ice', !out.length) + (party.length > 1 ? ` · 사람마다: ${TM.real.people.map(x => `${x.name} ${riskWord(x.ice)}`).join(' · ')}` : '');
+    bb.basis = stageBasis(TM, 'ice', !out.length) + (party.length > 1 ? ` · 사람마다(얼음·물 단계만): ${TM.real.people.map(x => `${x.name} ${riskWord(x.ice)}`).join(' · ')}` : '');
     cs.step = 3; return cs;
   }
   if (cs.step === 3) {
@@ -418,7 +423,7 @@ export function reveal(run) {
   const rules = run.rules.kinds.map(k => { const x = h[k] || {}, T = run.rules[k]; const full = x.p != null && (k === 'cairn' || x.f != null); return { kind: k, truth: rt[k], mine: full ? mineText[k](x) : null, right: x.p === T.p && x.f === T.f, half: (k === 'cairn' || k === 'dog') && x.p === T.p && x.f !== T.f, blankF: x.f == null }; });
   const people = Object.values(run.people).map(p => {
     const hard = p.clues.filter(c => c.kind === 'hard');
-    return { id: p.id, name: PEOPLE[p.id].name, informant: p.informant, mark: p.mark, met: p.met, told: p.told, key: p.informant ? (hard[0]?.text || ((p.queue.find(c => c.kind === 'hard') ? clueText(p.queue.find(c => c.kind === 'hard')) : '') + ' (만나지 않아 듣지 못한 단서)')) : (p.clues.find(c => c.kind === 'explain')?.text || ''), plight: p.informant ? PEOPLE[p.id].plight : '', right: p.mark === 'unknown' ? null : (p.mark === 'doubt') === p.informant };
+    return { id: p.id, name: PEOPLE[p.id].name, informant: p.informant, mark: p.mark, met: p.met, told: p.told, key: p.informant ? (hard[0]?.text || ((p.queue.find(c => c.kind === 'hard') ? clueText(p.queue.find(c => c.kind === 'hard')) : '') + (p.clues.some(c => c.source === 'meet') || p.met > 0 ? (p.wasHost || LODGING_HOST(run) === p.id ? ' (숙소 주인으로 곁에 있었지만 마주 앉아 캐묻지 않아 듣지 못한 단서)' : ' (만났지만 그 이야기까지는 듣지 못한 단서)') : ' (만나지 않아 듣지 못한 단서)'))) : (p.clues.find(c => c.kind === 'explain')?.text || ''), plight: p.informant ? PEOPLE[p.id].plight : '', right: p.mark === 'unknown' ? null : (p.mark === 'doubt') === p.informant };
   });
   const leaks = run.crossings.filter(c => c.leaker || c.decoyed).map(c => ({ turn: c.turn, pid: c.leaker || c.decoyed, decoy: !c.leaker && !!c.decoyed, text: c.leaker ? `${MONTHS[c.turn].num}월 ${c.night.day}일 둑에서 경비들이 기다린 건 ${PEOPLE[c.leaker].name}${josa(PEOPLE[c.leaker].name, '가', '이')} 알렸기 때문이다. 어떻게: ${c.leakPath || ''}` : `${MONTHS[c.turn].num}월, ${PEOPLE[c.decoyed].name}에게 흘린 거짓 날짜 덕에 경비들이 엉뚱한 곳을 지켰다 — 그는 진짜 날을 알 길이 없었다.` }));
   const wrongRecs = run.records.filter(r => r.wrong != null).map(r => ({ id: r.id, by: r.byName, post: POSTS[r.wrong].name }));

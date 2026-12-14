@@ -195,6 +195,7 @@ export function busRisk(run, prep, choice = null) {
     let look = kid ? 0.004 : wear.has(m.id) ? 0.003 : prep.mend ? 0.008 : 0.05;
     let speech = hasAccent(m) ? 0.006 : 0.045 * (1.6 - 0.2 * m.stats.calm);
     const cover = { papers: pass ? 'ok' : prep.ticket || kid ? 'part' : 'bad', look: kid || wear.has(m.id) ? 'ok' : prep.mend ? 'part' : 'bad', speech: hasAccent(m) ? 'ok' : m.stats.calm >= 4 ? 'part' : 'bad' };
+    const why = { papers: pass ? '' : prep.ticket || kid ? (kid ? '무릎에 앉는 아이' : '표는 있지만 신분을 묻는다') : '표가 없다', look: kid ? '' : wear.has(m.id) ? '' : prep.mend ? '고쳐 입은 옷' : '이쪽 옷이 아니다', speech: hasAccent(m) ? '' : m.stats.calm >= 4 ? '침착하지만 말투는 다르다' : `침착 ${m.stats.calm}` };
     if (kid) speech *= 0.5;
     if (!hasAccent(m) && !kid && run.info?.accent?.includes(m.id)) { speech *= 0.6; if (cover.speech === 'bad') cover.speech = 'part'; }
     if (!hasAccent(m) && !kid && prep.practice) { speech *= 0.4; if (cover.speech === 'bad') cover.speech = 'part'; else cover.speech = 'ok'; }
@@ -204,12 +205,13 @@ export function busRisk(run, prep, choice = null) {
     if (ch === 'bribe') { papers *= 0.2; look *= 0.3; speech *= 0.35; }
     if (ch === 'still' && m.stats.calm <= 2 && !kid) speech *= 1.3;
     // 목발은 눈에 띈다(증언 #11 — 반대로 '병원 가는 길'로 둘러댈 수도 있다)
-    if (m.traits.includes('crutch')) { if (ch === 'crutch') { papers *= 0.3; speech *= 0.3; } else { look += 0.02; if (cover.look === 'ok') cover.look = 'part'; } }
+    if (m.traits.includes('crutch')) { if (ch === 'crutch') { papers *= 0.3; speech *= 0.3; } else { look += 0.02; if (cover.look === 'ok') cover.look = 'part'; why.look = (why.look ? why.look + ' · ' : '') + '목발이 눈에 띈다'; } }
     else if (ch === 'crutch') speech *= 0.7;
     // 업혀 타는 노인은 눈에 띈다(증언 #13·14)
-    if (m.traits.includes('carried')) { look += 0.025; if (cover.look === 'ok') cover.look = 'part'; }
+    if (m.traits.includes('carried')) { look += 0.025; if (cover.look === 'ok') cover.look = 'part'; why.look = (why.look ? why.look + ' · ' : '') + '업혀서 오른다 — 눈에 띈다'; }
     const p = clamp((papers + look + speech) * ctx, 0.004, 0.8);
-    return { m, p, level: riskWord(p), cover };
+    if (cover.speech === 'part' && why.speech.startsWith('침착 ')) why.speech = run.info?.accent?.includes(m.id) ? '미리 익힌 말투' : prep.practice ? '밤새 연습' : '옆자리가 대신 대답'; if (cover.speech === 'ok') why.speech = hasAccent(m) ? '방언이 안 나온다' : '연습 + 침착';
+    return { m, p, level: riskWord(p), cover, why };
   });
   // 겉모습·말투 요인(누가 막혔고 누가 드러나는지)
   const worn = ms.filter(m => wear.has(m.id));
@@ -282,7 +284,9 @@ export function busOptions(run) {
   if (A.bribe) o.push({ id: 'bribe', label: A.ticket ? '접은 지폐를 표 사이에 끼워 내민다' : '접은 지폐를 내민다', sub: '준비해 둔 지폐 2장 — 표·옷을 덜 보고 말도 덜 시킨다' });
   const cr = ms.find(m => m.traits.includes('crutch'));
   if (cr) o.push({ id: 'crutch', label: `${J(cr.name, '가', '이')} 목발을 앞세워 "병원 가는 길"이라고 한다`, sub: `${cr.name}에게는 덜 묻는다 · 다른 사람에게서도 눈을 돌린다 — 목발이 눈에 띄는 걸 거꾸로 쓴다` });
-  for (const x of o) x.level = busRisk(run, A, x.id).level;
+  // 선택지마다 실제 판정과 같은 함수로 예상 — 등급이 같아도 '가만히'보다 얼마나 바뀌는지 표시
+  const base = busRisk(run, A, 'still').P;
+  for (const x of o) { const P2 = busRisk(run, A, x.id).P; x.level = riskWord(P2); const r = P2 / Math.max(1e-6, base); x.rel = x.id === 'still' ? '기준' : r <= 0.6 ? '가만히보다 ▼▼' : r <= 0.9 ? '가만히보다 ▼' : r >= 1.6 ? '가만히보다 ▲▲' : r >= 1.1 ? '가만히보다 ▲' : '가만히와 비슷'; }
   return o;
 }
 
