@@ -31,6 +31,8 @@ export function makeRules(rng) {
   // 빈틈·증원·개의 조건이 겹치면 다시(한 조건이 두 규칙을 동시에 움직이면 가려낼 수 없다)
   const fs = ['gap', 'surge', 'dog'].filter(k => R[k]).map(k => R[k].f);
   if (new Set(fs).size < fs.length) return makeRules(rng);
+  // 여울(1초소)은 여름에 걸어서 건너는 곳 — 증원 초소는 여울에 두지 않는다(5~6월에도 규칙을 푼 사람에게 길이 하나는 있게)
+  if (R.surge && R.surge.p === 0) return makeRules(rng);
   R.guardPost = pick(rng, [0, 1, 2]); // 젊은 경비병이 서는 초소
   return R;
 }

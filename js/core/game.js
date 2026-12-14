@@ -28,6 +28,8 @@ export function newRun(presetId, seed = (Math.random() * 1e9) | 0) {
     stats: { observes: 0, contacts: 0, commands: 0 },
   };
   run.moonBase = rng() * 29.53;
+  // 숨은 길: 물안 사람 둘 중 한 명에게서만 들을 수 있다(누구인지는 판마다). 둘 다 밀고자인 판은 없다 — 가려서 물어야 한다.
+  { const river = ['han', 'sunduk', 'ferry', 'guard', 'oki']; let hs; do { hs = shuffle(rng, river).slice(0, 2); } while (hs.every(h => informants.includes(h))); run.keyPath = { post: Math.floor(rng() * 3), holders: hs }; }
   for (let t = 0; t <= LAST_TURN; t++) run.nights.push(makeNights(rng, t, rules, run.moonBase));
   run.cur = newReport(run);
   snapMonth(run);
@@ -115,7 +117,7 @@ export function restGain(run, m) {
 // 건너편에서 기다리는 사람 카드 문구(남은 사람이 있을 때만 '기다린다')
 export function farNote(run) {
   const behind = alive(run).filter(m => m.loc !== 'far');
-  return behind.length ? `강을 건넜다. 건너편에서 숨어 ${behind.map(m => m.name).join(', ')}${josa(behind[behind.length - 1].name, '를', '을')} 기다린다 — 명령 없음. 모두 건너거나 6월이 끝나면 버스 검문으로 간다. 버스표(11살 이상 1장)·현지 옷(1벌)에 돈이 든다.` : '강을 건넜다. 남은 사람 없이 모두 건넜다 — 이제 버스 검문만 남았다. 버스표(11살 이상 1장)·현지 옷(1벌)에 돈이 든다.';
+  return behind.length ? `강을 건넜다. 건너편에서 숨어 ${behind.map(m => m.name).join(', ')}${josa(behind[behind.length - 1].name, '를', '을')} 기다린다 — 명령 없음. 모두 건너거나 6월이 끝나면 버스 검문으로 간다. 버스표(11살 이상 1장)·현지 옷(1벌)에 돈이 든다.` : (() => { const st = run.members.filter(m => m.status === 'stayed'); const gone = run.members.filter(m => m.status !== 'ok' && m.status !== 'stayed'); return st.length || gone.length ? `강을 건넜다. 더 건너올 사람이 없다${st.length ? ` — ${st.map(m => m.name).join(', ')}${josa(st[st.length - 1].name, '는', '은')} ${st[0].stayAt === 'home' ? '솔골' : '물안'}에 남았다` : ''}. 이제 버스 검문만 남았다. 버스표(11살 이상 1장)·현지 옷(1벌)에 돈이 든다.` : '강을 건넜다. 남은 사람 없이 모두 건넜다 — 이제 버스 검문만 남았다. 버스표(11살 이상 1장)·현지 옷(1벌)에 돈이 든다.'; })();
 }
 export function commandsFor(run, m) {
   const out = [];
@@ -128,10 +130,10 @@ export function commandsFor(run, m) {
   if (loc === 'river') out.push({ id: 'observe', label: '강가 관찰', needs: 'night', sub: (() => { const e = m.stats.eye + (m.traits.includes('bright') ? 1 : 0); return `밤 하나를 지켜본다 · 초소 ${e >= 3 ? '셋 다' : '둘'} · 감시 ${e >= 4 ? '+0' : e === 3 ? '+0 (보름이면 +1)' : '+1'}`; })() });
   out.push({ id: 'rumor', label: '소문 듣기', sub: loc === 'river' ? '규칙 실마리 또는 사람 단서 (헛소문 섞임)' : loc === 'far' ? '다음 고비(버스 검문) 이야기' : '강가 사정 · 이웃 이야기' });
   const carried = m.traits.includes('carried');
-  if (!child && !carried) out.push({ id: 'work', label: '일', sub: `돈 +${wageOf(run, m)}${loc === 'home' ? '' : ' · 감시 +1'}${month(run).cold ? ' · 기력 −1(바깥일)' : ''}` });
+  if (!child && !carried) out.push({ id: 'work', label: '일', sub: `돈 +${wageOf(run, m)}${m.stats.hand >= 4 ? '(손재주 +1)' : m.stats.hand <= 1 ? '(손재주 −1)' : ''}${m.loc !== 'far' && month(run).wage > 0 ? '(수확철 +1)' : ''}${loc === 'home' ? '' : ' · 감시 +1'}${month(run).cold ? ' · 기력 −1(바깥일)' : ''}` });
   if (loc === 'river' && !child && !m.traits.includes('elder')) out.push({ id: 'smuggle', label: '밀수 짐 나르기', sub: `돈 +${wageOf(run, m, true)} · 감시 +2` });
   if (loc !== 'far' && !child && !carried) out.push({ id: 'prepare', label: '준비', needs: 'item', sub: '물자 하나 (솜옷·흰 천·장대·밧줄·식량) · 건너기에는 다음 달부터 쓴다(건너는 밤은 이달 초 물자로 셈한다)' });
-  if (REGIONS[loc].contacts.length && !child) out.push({ id: 'contact', label: '접촉', needs: 'person', sub: `${talkative(m) ? '한 달에 두 사람(말주변) 또는 한 사람에게 단서 둘' : '한 사람 · 단서 하나'} · 만나면 그 사람이 우리 거처를 안다(날은 모른다) · 부탁·흥정 · 수첩에서 '의심'으로 표시한 사람에게 거짓 날짜${loc === 'river' ? ' · 어부를 만나면 이달·다음 달 얼음 상태를 안다' : ''}` });
+  if (REGIONS[loc].contacts.length && !child) out.push({ id: 'contact', label: '접촉', needs: 'person', sub: `${talkative(m) ? '한 달에 두 사람(말주변) 또는 한 사람에게 단서 둘' : '한 사람 · 단서 하나'} · 만나면 그 사람이 우리 거처를 안다(날은 모른다) · 부탁·흥정 · 수첩에서 '의심'으로 표시한 사람에게 거짓 날짜${loc === 'river' ? ' · 어부를 만나면 다음 달·그다음 달 얼음 상태를 안다' : ''}` });
   out.push({ id: 'rest', label: '숨기·쉬기', sub: `기력 +${RG.hp}${RG.note} · 사기 +1 · 감시 −1(숨기·헛간으로 내려가는 감시는 한 달에 −1까지)` });
   if (loc === 'home') out.push({ id: 'move', label: '물안으로 이동', sub: (m.traits.includes('carried') ? '업어 줄 사람(체력 4 이상)이 같은 달에 가거나 이미 물안에 있어야 한다(검문소에서 마중해 업는다) · ' : '') + (run.pass ? '통행증 — 검문소 감시 +0' : '강가 마을로 · 이번 달 도착하는 무리 전체 감시(물안) +1') + ' · 이동한 달엔 건너기 명단에 들 수 없다(다음 달부터) · 물안에 낯선 얼굴(13살 이상) 셋 이상이면 매달 감시 +1' });
   return out;
@@ -160,7 +162,7 @@ export function registerLoss(run, lost, where, witnesses = null) {
     line(run, { who: s, text: already ? `${J(s.name, '는', '은')} 이제 아무 말도 하지 않았다.` : griefLine(run, s, lost, i, ctx), d: [chg(run, 'mor', s === g ? -2 : -1, s)], why: i === 0 ? `${names}${josa(lost[lost.length - 1].name, '는', '은')} 돌아오지 않았다 — ${where}` : '', tag: 'grief' });
   });
   const away = surv.filter(s => s.loc !== lostLoc);
-  if (away.length) { (run.pendingNews = run.pendingNews || []).push({ to: away.map(s => s.id), names, turn: run.turn }); line(run, { text: `${away.map(s => s.name).join(', ')}${josa(away[away.length - 1].name, '는', '은')} ${REGIONS[away[0].loc].name}에 있어 이 밤을 아직 모른다.`, d: away.map(s => chg(run, 'mor', -1, s)), why: '소식은 나중에, 말 없이 닿는다', tag: 'grief' }); }
+  if (away.length) { (run.pendingNews = run.pendingNews || []).push({ to: away.map(s => s.id), names, turn: run.turn }); line(run, { text: `${away.map(s => s.name).join(', ')}${josa(away[away.length - 1].name, '는', '은')} ${REGIONS[away[0].loc].name}에서 밤새 기다렸다. 아무도 오지 않았다 — 무슨 일인지는 아직 모른다.`, d: away.map(s => chg(run, 'mor', -1, s)), why: '소식은 나중에, 말 없이 닿는다', tag: 'grief' }); }
   g.griefTurn = run.turn + 1;
   g.griefFor = [...run.flags.lossNames];
   run.flags.griever = g.id;
@@ -191,7 +193,7 @@ export function endMonth(run) {
   for (const a of acts) if (a.cmd !== 'cross') resolve(run, a.m, a.cmd, a.arg);
   // 관찰은 쌓인다: 강가를 지켜본 밤이 넷째·일곱째·열째…가 될 때마다 갈대밭의 그림자가 눈에 띈다(눈썰미와 상관없이 감시 +1)
   const o1 = run.stats.observes, o0 = o1 - acts.filter(a => a.cmd === 'observe').length;
-  if (Math.floor((o1 - 1) / 3) > Math.floor(Math.max(0, o0 - 1) / 3) && o1 >= 4) line(run, { text: '강가 갈대밭에 같은 그림자가 자주 보인다는 말이 돈다.', d: [chg(run, 'watch.river', 1)], why: `지금까지 관찰 ${o1}번 — 세 번마다 한 번, 눈썰미와 상관없이 감시 +1` });
+  if (Math.floor(o1 / 3) > Math.floor(o0 / 3)) line(run, { text: '강가 갈대밭에 같은 그림자가 자주 보인다는 말이 돈다.', d: [chg(run, 'watch.river', 1)], why: `지금까지 관찰 ${o1}번 — 셋째·여섯째·아홉째 관찰마다 눈썰미와 상관없이 감시 +1` });
   if (acts.some(a => a.cmd === 'move') && !at(run, 'home').length && run.flags.leftHomeTurn == null) run.flags.leftHomeTurn = t;
   run.timeline.push(tl);
   return run.cur;
@@ -245,9 +247,10 @@ function resolve(run, m, cmd, arg) {
   else if (cmd === 'move') {
     m.loc = 'river'; m.arrivedTurn = run.turn;
     if (run.flags.firstMoveTurn == null) run.flags.firstMoveTurn = run.turn;
-    if (run.flags.firstArriveTurn == null) run.flags.firstArriveTurn = run.turn;
-    run.arrivals = (run.arrivals || 0) + 1;
-    line(run, { who: m, text: `${J(m.name, '가', '이')} 물안에 닿았다.`, why: run.pass ? '통행증이 있어 검문소를 그냥 지났다' : '' });
+    if (run.flags.firstArriveTurn == null) { run.flags.firstArriveTurn = run.turn; const K = run.keyPath, tx = `"${POSTS[K.post].name} 둑 아래 갈대 수로로 들어가는 숨은 길이 있대. 그 길을 아는 건 ${PEOPLE[K.holders[0]].name} 아니면 ${PEOPLE[K.holders[1]].name}뿐이라더라." — 검문소 앞 짐꾼`; news(run, { kind: 'rumor', text: tx }); run.rumors.push({ turn: run.turn, text: tx, kind: 'public' }); }
+    if (!run.pass) run.arrivals = (run.arrivals || 0) + 1;
+    const carrierM = m.traits.includes('carried') ? run.members.filter(x => x !== m && x.status === 'ok' && x.stats.str >= 4 && (x.loc === 'river' || x.cmd === 'move')).sort((a, b) => b.stats.str - a.stats.str)[0] : null;
+    line(run, { who: m, text: carrierM ? `${J(m.name, '가', '이')} 물안에 닿았다 — 검문소 앞에서 ${J(carrierM.name, '가', '이')} 업어 들였다.` : `${J(m.name, '가', '이')} 물안에 닿았다.`, why: run.pass ? '통행증이 있어 검문소를 그냥 지났다' : (carrierM ? '업혀야 하는 사람은 업어 줄 사람(체력 4 이상)이 있어야 옮길 수 있다' : '') });
     if (run.pass) payoff(run, 'chief', '정 반장의 통행증으로 검문소를 그냥 지났다');
     const left = at(run, 'home').filter(x => x.cmd !== 'move');
     if (left.length && !run.flags.firstLeft) { run.flags.firstLeft = m.name; setup(run, 'first', `${J(m.name, '가', '이')} 먼저 물안으로 갔다`); }
@@ -345,7 +348,13 @@ function contactCmd(run, m, arg) {
       const hostWarn = hostOf(run) === id ? ` — 단 ${J(P.name, '는', '은')} 숙소 주인이라 우리 준비를 직접 본다: 숙소를 옮기지 않으면 거짓 날짜가 먹히지 않는다` : '';
       line(run, { who: m, text: `${J(m.name, '가', '이')} ${P.name}에게 "다음 달 그믐에 ${POSTS[(run.rules.guardPost + 1) % 3].name} 쪽으로 간다"고 흘렸다.`, d, why: `${J(P.name, '가', '이')} 밀고자이고 진짜 날을 알 길이 없다면, 이달·다음 달 건너는 밤에 경비는 엉뚱한 곳을 지킨다 — 아니라면 아무 일도 없다${hostWarn}`, tag: 'contact' });
     } else line(run, { who: m, text: `${J(m.name, '가', '이')} ${J(P.name, '를', '을')} 만났다.`, d, why: why || (pid2 ? '말주변 — 한 달에 두 사람' : got.length > 1 ? '말주변 — 단서 둘' : ''), tag: 'contact' });
-    if (id === 'ferry') { const t = run.turn; run.iceInfo[t] = true; run.iceInfo[t + 1] = true; { const tx = `${iceTalk(run, t)} — 늙은 어부(${MONTHS[Math.min(t, LAST_TURN)].num}월 얼음)`; news(run, { kind: 'rumor', text: tx }); run.rumors.push({ turn: t, text: tx, kind: 'public' }); } if (run.flags.songKnown && run.cb.song && !run.cb.song.payText) payoff(run, 'song', '어부가 그 노래를 기억하고 있었다 — "솔골 사람들"이라며 얼음 이야기를 해 주었다'); }
+    if (id === 'ferry') { const t = run.turn; const ok = [t + 1, t + 2].filter(x => x <= LAST_TURN); for (const x of ok) run.iceInfo[x] = true; if (ok.length) { const tx = `${ok.map(x => `${MONTHS[x].num}월: ${iceTalk(run, x, true).replace(/^"(다음 달엔|그 뒤엔) /, '"')}`).join(' ')} — 늙은 어부(앞으로 두 달)`; news(run, { kind: 'rumor', text: tx }); run.rumors.push({ turn: t, text: tx, kind: 'public' }); } if (run.flags.songKnown && run.cb.song && !run.cb.song.payText) payoff(run, 'song', '어부가 그 노래를 기억하고 있었다 — "솔골 사람들"이라며 얼음 이야기를 해 주었다'); }
+    if (k === 0 && arg?.path && run.keyPath?.holders.includes(id) && !run.flags.pathFrom) {
+      run.flags.pathFrom = id; run.flags.pathPost = run.keyPath.post; p.told = true;
+      const P2 = POSTS[run.keyPath.post];
+      line(run, { who: m, text: `${J(P.name, '가', '이')} 낮게 말했다. "${P2.name} 둑 아래, 갈대가 꺾인 데로 들어가면 수로가 있어. 탐조등이 거기까진 안 닿아. 건너가면 버스는 둘째 정류장에서 내려 — 검문은 셋째에서 해."`, why: `숨은 길: ${P2.name}(${P2.place})로 건너면 강둑·물 위험 ▼, 건너편 버스 검문 ▼ — 대신 ${J(P.name, '는', '은')} 우리 길을 안다(밀고자라면 그 길과 정류장에 경비를 세운다)`, tag: 'contact' });
+      news(run, { kind: 'clue', pid: id, text: `${P.name}: ${P2.name} 둑 아래 숨은 길(갈대 수로)을 알려 주었다` });
+    }
     if (giftReady(run, id)) giveGift(run, m, id);
     if (k === 0 && req) requestService(run, m, id);
   }
@@ -379,6 +388,13 @@ function giveGift(run, m, pid) {
 // 부탁(서비스): 상대가 우리 사정을 알게 된다(told)
 export function serviceAvail(run, pid) {
   const P = PEOPLE[pid], p = run.people[pid];
+  if (pid === 'chief') {
+    const best = [...run.members].filter(m => m.status === 'ok' && m.loc === 'home').map(m => ({ m, s: m.stats.talk + m.stats.calm + (run.flags.chiefTold ? 2 : 0) })).sort((a, b) => b.s - a.s)[0];
+    const cond = `말주변 + 침착 ≥ 7이면 된다${run.flags.chiefTold ? '(사정을 털어놓아 +2)' : ' · 반장에게 사정을 털어놓으면 +2'}${best ? ` · 지금 가장 높은 사람: ${best.m.name} ${best.s}` : ''}`;
+    if (run.pass) return { ok: false, why: '통행증을 받았다' };
+    if (p.used && !(p.passFailed && run.flags.chiefTold && !p.passRetry)) return { ok: false, why: p.passFailed ? '한 번 거절당했다 — 사정을 털어놓으면 한 번 더 부탁할 수 있다' : '이미 부탁했다' };
+    return { ok: true, price: 0, cond };
+  }
   if (p.used) return { ok: false, why: '이미 부탁했다' };
   const price = (pid === 'ferry' && run.flags.songKnown) ? 0 : (P.price || 0);
   if (['bribe'].includes(P.service) && run.money < price) return { ok: false, why: `돈 ${price} 필요`, price };
@@ -398,7 +414,7 @@ function requestService(run, m, pid) {
   } else if (P.service === 'pass') {
     const score = m.stats.talk + m.stats.calm + (run.flags.chiefTold ? 2 : 0);
     if (score >= 7) { run.pass = true; d.push(chg(run, 'watch.home', -1)); setup(run, 'chief', '정 반장에게 통행증을 부탁했다'); line(run, { who: m, text: '정 반장이 아무것도 묻지 않고 통행증에 도장을 찍었다.', d, why: `말주변 ${m.stats.talk} + 침착 ${m.stats.calm}${run.flags.chiefTold ? ' + 사정을 털어놓았다' : ''} ≥ 7` }); }
-    else { d.push(chg(run, 'watch.home', 2)); line(run, { who: m, text: '정 반장이 장부에 무언가를 적었다. "다음에 와."', d, why: `말주변 ${m.stats.talk} + 침착 ${m.stats.calm} < 7 — 말이 막혔다` }); }
+    else { if (p.passFailed) p.passRetry = true; p.passFailed = true; d.push(chg(run, 'watch.home', 2)); line(run, { who: m, text: '정 반장이 장부에 무언가를 적었다. "다음에 와."', d, why: `말주변 ${m.stats.talk} + 침착 ${m.stats.calm} < 7 — 말이 막혔다` }); }
   } else if (P.service === 'broker') {
     run.flags.broker = pid;
     line(run, { who: m, text: `${P.name}${josa(P.name, '와', '과')} 길값을 정했다: 지폐 ${P.price}장, 건너는 달에.`, why: `${J(P.name, '는', '은')} 이제 우리가 건너려 한다는 걸 안다` });
@@ -519,7 +535,7 @@ export function iceTalk(run, t, next = false) {
 
 function drift(run) {
   if (run.arrivals) {
-    if (!run.pass) line(run, { text: `물안 검문소를 ${run.arrivals}명이 지났다.`, d: [chg(run, 'watch.river', 1)], why: '통행증 없이 낯선 얼굴이 들어왔다' });
+    line(run, { text: `물안 검문소를 ${run.arrivals}명이 지났다.`, d: [chg(run, 'watch.river', 1)], why: '도착 +1 — 통행증 없이 낯선 얼굴이 들어온 달(인원과 상관없이 한 번)' });
     run.arrivals = 0;
   }
   // 낯선 얼굴(13살 이상) 셋 이상이 물안에 있고, 그달 누군가 장터에 얼굴을 내밀었으면(일·밀수·접촉·소문 듣기) 소문이 난다
@@ -608,8 +624,9 @@ export function checkEnd(run) {
   if (!all.length) run.end = { kind: 'lost' };
   else if (far.length && (far.length === all.length || run.turn > LAST_TURN)) run.end = { kind: 'after' }; // 건넌 뒤 장면(버스 검문)이 남았다
   else if (run.turn > LAST_TURN) run.end = { kind: 'summer' };
-  if (run.end && run.end.kind !== 'after' && run.flags.letter) payoff(run, 'letter', '여정 끝 — 문틈의 편지는 누군가 읽었을 것이다');
-  if (run.end && run.end.kind !== 'after' && run.cb.empty_seat && !run.cb.empty_seat.payText) payoff(run, 'empty_seat', '끝까지 그 자리에는 아무도 앉지 않았다');
+  const lastPlayed = Math.min(LAST_TURN, Math.max(0, run.turn - 1));
+  if (run.end && run.end.kind !== 'after' && run.flags.letter) payoff(run, 'letter', '여정 끝 — 문틈의 편지는 누군가 읽었을 것이다', null, lastPlayed);
+  if (run.end && run.end.kind !== 'after' && run.cb.empty_seat && !run.cb.empty_seat.payText) payoff(run, 'empty_seat', '끝까지 그 자리에는 아무도 앉지 않았다', null, lastPlayed);
   return run.end;
 }
 

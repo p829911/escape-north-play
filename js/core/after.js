@@ -183,6 +183,7 @@ export function busRisk(run, prep, choice = null) {
   else fs.push(factor(`버스표 ${ms.filter(m => !kidOf(m)).length}장 — 표 검사는 넘긴다(신분은 묻는다)`, 0.8));
   if (A.busTip) { ctx *= 0.7; fs.push(factor('붐비는 첫차 — 검문이 짧다', 0.7)); }
   else { ctx *= 1.5; fs.push(factor('버스 시간을 모른다 — 한낮 버스, 검문이 길다(물안·건너편 사람에게 들을 수 있다)', 1.5)); }
+  if (run.flags.pathFrom) { const pn = PEOPLE[run.flags.pathFrom].name; if (run.people[run.flags.pathFrom].informant) { ctx *= 1.5; fs.push(factor(`${pn}에게 들은 정류장에 검문이 미리 와 있었다 — 그가 우리 길을 알렸다`, 1.5)); } else { ctx *= 0.3; fs.push(factor(`검문 전 정류장에서 내려 둑길로 돈다 — ${pn}에게 들은 길`, 0.3)); } }
   if (prep.work) { ctx *= 1.1; fs.push(factor('하루 일하며 얼굴이 알려졌다', 1.1)); }
   if (A.exposed) { ctx *= 1.4; fs.push(factor('묵은 집 주소가 뜯긴 편지에 적혀 있었다', 1.4)); }
   if (ms.length >= 3) { const g = 1 + (ms.length - 2) * 0.05; ctx *= g; fs.push(factor(`${ms.length}명이 한 버스에`, g)); }
@@ -203,6 +204,8 @@ export function busRisk(run, prep, choice = null) {
     // 목발은 눈에 띈다(증언 #11 — 반대로 '병원 가는 길'로 둘러댈 수도 있다)
     if (m.traits.includes('crutch')) { if (ch === 'crutch') { papers *= 0.3; speech *= 0.3; } else { look += 0.02; if (cover.look === 'ok') cover.look = 'part'; } }
     else if (ch === 'crutch') speech *= 0.7;
+    // 업혀 타는 노인은 눈에 띈다(증언 #13·14)
+    if (m.traits.includes('carried')) { look += 0.025; if (cover.look === 'ok') cover.look = 'part'; }
     const p = clamp((papers + look + speech) * ctx, 0.004, 0.8);
     return { m, p, level: riskWord(p), cover };
   });
@@ -210,6 +213,7 @@ export function busRisk(run, prep, choice = null) {
   const worn = ms.filter(m => wear.has(m.id));
   const bare = ms.filter(m => !wear.has(m.id) && !kidOf(m));
   if (worn.length) fs.push(factor(`현지 옷: ${names(worn)} — 겉모습을 가린다`, 0.6));
+  { const cr = ms.filter(m => m.traits.includes('carried')); if (cr.length) fs.push(factor(`${names(cr)} — 업혀서 버스에 오르면 눈에 띈다`, 1.15)); }
   if (bare.length) fs.push(prep.mend ? factor(`고쳐 입은 옷: ${names(bare)} — 가까이 보면 티가 난다`, 0.85) : factor(`옷이 이쪽 옷이 아니다: ${names(bare)}`, 1 + 0.1 * bare.length));
   if (acc) fs.push(factor(`${J(acc.name, '는', '은')} 방언이 안 나온다 — 말을 받아도 된다`, 0.8));
   if (prep.practice) fs.push(factor('밤새 이쪽 말투를 연습했다 — 짧은 대답은 버틴다', 0.6));
@@ -250,7 +254,7 @@ export function choosePrep(run, o = {}) {
   if (A.mend) line(run, { who: P.tailor, text: `${J(P.tailor.name, '가', '이')} 밤새 옷깃과 단추를 이쪽 식으로 고쳤다.`, d: [chg(run, 'hp', -1, P.tailor)], why: '손재주 — 가까이 보지 않으면 이쪽 옷 같다' });
   if (c.spend) d.push(chg(run, 'money', -c.spend));
   if (A.practice) for (const m of ms.filter(x => !hasAccent(x) && !kidOf(x))) d.push(chg(run, 'hp', -1, m));
-  const parts = [A.ticket ? `버스표 ${P.ticket}장${P.n > P.ticket ? '(아이는 무릎에)' : ''}` : '버스표 없이(걸어서 다음 정류장까지)', A.work ? `하루 일해 지폐 ${P.earn}장` : null, A.mend ? '옷을 이쪽 식으로 고쳐 입음' : null, run.pass ? '정 반장의 통행증' : null, A.pass ? '도시 통행증 사본' : null, A.wear.length ? `현지 옷 ${A.wear.length}벌(${names(ms.filter(m => A.wear.includes(m.id)))})` : null, A.practice ? '밤새 말투 연습' : null, A.seat ? `${J(P.seatPair.shaky.name, '를', '을')} ${P.seatPair.calm.name} 옆에` : null, A.bribe ? '검문 때 쥐여 줄 지폐 2장' : null].filter(Boolean);
+  const parts = [A.ticket ? `버스표 ${P.ticket}장${P.n > P.ticket ? '(아이는 무릎에)' : ''}` : '버스표 없이(걸어서 다음 정류장까지)', A.work ? `하루 일해 지폐 ${P.earn}장` : null, A.mend ? '옷을 이쪽 식으로 고쳐 입음' : null, run.pass ? '정 반장의 통행증' : null, A.pass ? '도시 통행증 사본' : null, A.wear.length ? `현지 옷 ${A.wear.length}벌(${names(ms.filter(m => A.wear.includes(m.id)))})` : null, A.practice ? '밤새 말투 연습' : null, A.seat ? `${J(P.seatPair.shaky.name, '를', '을')} ${P.seatPair.calm.name} 옆에` : null, A.bribe ? '검문 때 쥐여 줄 지폐 2장' : null, o.bribe && !A.bribe ? '검문 지폐는 돈이 모자라 못 챙겼다' : null, (o.wear || []).some(id => !A.wear.includes(id)) ? '옷 몇 벌은 돈이 모자라 못 샀다' : null].filter(Boolean);
   // 숨긴 돈 콜백: 실제 돈의 출처(준비 직전 가진 돈 / 일당)로 문장을 고른다
   if (run.cb.money && !run.cb.money.payOk) {
     const where = { seam: '솔기', shoe: '밑창', pack: '짐 속' }[run.flags.moneyAt] || '숨긴 곳';
@@ -315,7 +319,7 @@ export function chooseBus(run, id) {
   else if (caught.length && far(run).length) { A.step = 'grief'; } else { A.step = 'done'; A.done = true; }
   A.passed = far(run).map(m => m.id);
   run.end = { kind: far(run).length ? 'arrived' : 'lost' };
-  if (run.flags.letter) payoff(run, 'letter', '여정 끝 — 문틈의 편지는 누군가 읽었을 것이다');
+  if (run.flags.letter) payoff(run, 'letter', '여정 끝 — 문틈의 편지는 누군가 읽었을 것이다', null, Math.min(LAST_TURN, Math.max(0, run.turn - 1)));
   if (run.cb.empty_seat && !run.cb.empty_seat.payText) payoff(run, 'empty_seat', '버스에서도 그 자리는 비워 두었다');
   return b;
 }
@@ -389,7 +393,7 @@ export function chooseGrief(run, id) {
     else if (id === 'pass') { for (const m of ms) chg(run, 'mor', -1, m); b.text.push(`${nm}. 한 사람씩 낮게 불렀다. 대답은 없었다.`); }
     else { for (const m of ms) chg(run, 'mor', -1, m); b.text.push(`${nm}의 몫으로 지폐 한 장을 접어 주머니 깊이 넣었다.`); }
     run.afterGrief = { where: 'far', names: nm, choice: id, text: b.text[0] };
-    (run.griefChoices = run.griefChoices || []).push({ turn: run.turn, text: `건너편에서 ${nm}의 소식을 듣고 — ${b.text[0]}` });
+    (run.griefChoices = run.griefChoices || []).push({ turn: Math.max(0, run.turn - 1), far: true, text: `건너편에서 ${nm}의 소식을 듣고 — ${b.text[0].replace(/\.$/, '')}` });
     b.basis = '결과는 바뀌지 않는다 — 그래도 셈하지 않고 넘어갈 수는 없었다';
     A.beats.push(b); A.grief = null; A.step = 'arrive';
     return b;

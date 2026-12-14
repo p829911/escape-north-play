@@ -8,7 +8,7 @@ export function finalizeCallbacks(run) {
   const st = run.flags.stayed;
   if (st && !st.reunited && run.cb.promise && !run.cb.promise.payText) {
     const crossed = run.members.some(m => m.crossedTurn != null);
-    payoff(run, 'promise', crossed ? `강을 건넌 뒤에도 ${st.name}의 몫으로 지폐 한 장을 접어 두었다 — 약속은 아직 지키지 못했다` : `${J(st.name, '를', '을')} 물안에 둔 채 여정이 끝났다 — 약속은 아직 지키지 못했다`, false);
+    payoff(run, 'promise', crossed ? `강을 건넌 뒤에도 ${st.name}의 몫으로 지폐 한 장을 접어 두었다 — 약속은 아직 지키지 못했다` : `${J(st.name, '를', '을')} 물안에 둔 채 여정이 끝났다 — 약속은 아직 지키지 못했다`, false, Math.min(LAST_TURN, Math.max(0, run.turn - 1, ...run.crossings.map(c => c.turn))));
   }
   if (run.cb.together && !run.cb.together.payOk) {
     const c = run.crossings.find(x => x.crossed.includes('gc') && x.crossed.includes('ms'));

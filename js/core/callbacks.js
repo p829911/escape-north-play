@@ -1,4 +1,5 @@
 // 콜백 쌍: 심은 선택(setup) → 돌아오는 곳(payoff). 돌아보기에서 선으로 잇는다.
+import { LAST_TURN } from './data.js';
 export const CALLBACKS = {
   letter: { name: '문틈의 편지' },
   egg: { name: '옥이의 달걀' },
@@ -43,7 +44,10 @@ export function payoff(run, id, text, ok = null, turn = null) {
   const c = run.cb[id];
   if (!c) return false;
   if (c.payOk === true && ok === false) return false;
-  c.payTurn = turn ?? run.turn; c.payText = text; c.payOk = ok;
+  // 건넌 뒤(버스·도착) 단계에서 돌아온 것은 달 대신 '건넌 뒤'로 적는다 — 끝난 판에 없는 달이 찍히지 않게
+  const after = turn == null && (run.after || run.end);
+  c.payAfter = !!after;
+  c.payTurn = turn ?? (after ? Math.min(LAST_TURN, Math.max(0, run.turn - 1, ...run.crossings.map(x => x.turn))) : run.turn); c.payText = text; c.payOk = ok;
   return true;
 }
 export function cbList(run) {

@@ -1,12 +1,12 @@
 // 예상 = 판정: 계획 화면의 예상과 실제 판정이 같은 함수(buildFactors)·같은 입력(이달 초 상태 스냅숏)으로 요인 목록을 만든다.
 // 판정은 그 목록에 ① 계획 때 모르던 것(숨은 사실: 실제 경비 상태·돌탑 앞 물살·누가 알렸나·거짓 날짜) ② 건너며 고른 것(기어가기·기다리기·먼저 보내기·그래도 간다)
 // 만 더하고, 난수를 굴린다. 요인 크기(▲/▲▲)는 '그 줄을 빼면 한 사람이 못 건널 가능성이 얼마나 바뀌나'로 — 계획 모델 기준으로 한 번만 매긴다.
-import { POSTS, HAZARD, ICE_WORD, MONTHS, FEATURES, SNOW_GROUND, clamp } from './data.js';
+import { POSTS, HAZARD, ICE_WORD, MONTHS, FEATURES, SNOW_GROUND, PEOPLE, clamp } from './data.js';
 import { trueState } from './rules.js';
 import { knowers } from './knowledge.js';
 import { josa } from './josa.js';
 
-export const BASE = { empty: 0.03, cairn: 0.03, bribed: 0.02, dogin: 0.12, one: 0.3, patrol: 0.34, two: 0.55, dog: 0.46 };
+export const BASE = { empty: 0.03, cairn: 0.03, bribed: 0.02, dogin: 0.05, one: 0.3, patrol: 0.34, two: 0.55, dog: 0.46 };
 export const REF = { bank: 0.08, ice: 0.12 };
 export const SAVE = { rope: 0.8, strong: 0.65, none: 0.3 };
 export const RISK_CUT = [0.05, 0.15, 0.3];
@@ -122,6 +122,7 @@ export function buildFactors(run, d, view = {}) {
   const calmF = 1.25 - 0.08 * calm;
   const low = party.filter(m => m.stats.calm <= 1).map(m => `${m.name}(침착 ${m.stats.calm})`);
   add({ key: 'bank.calm', stage: 'bank', mul: calmF, t: calmF < 0.97 ? `침착한 사람이 많다(평균 ${calm.toFixed(1)})` : calmF > 1.03 ? `침착하지 못한 사람이 섞였다(평균 ${calm.toFixed(1)}${low.length ? ` · 약한 고리: ${low.join(', ')}` : ''})` : `침착은 보통(평균 ${calm.toFixed(1)})` });
+  if (run.flags.pathFrom && run.flags.pathPost === p && d.method !== 'broker') add({ key: 'bank.path', stage: 'bank', mul: 0.5, t: `숨은 길: 둑 아래 갈대 수로(${PEOPLE[run.flags.pathFrom].name}에게 들었다)` });
   if (n > 2) add({ key: 'bank.size', stage: 'bank', mul: 1 + (n - 2) * 0.08, t: `${n}명이 함께 둑을 기어 내려간다` });
   // 날을 아는 사람(계획: 믿음/의심/모름으로 기대값 · 판정: 실제로 알렸나)
   const K = knowers(run, d);
@@ -146,6 +147,7 @@ export function buildFactors(run, d, view = {}) {
   if (d.method === 'guide') add({ key: 'ice.guide', stage: 'ice', mul: 0.5, t: '어부가 단단한 길을 짚는다' });
   if (d.method === 'broker') add({ key: 'ice.broker', stage: 'ice', mul: 0.8, t: '브로커가 아는 길' });
   if (run.flags.ferryTip) add({ key: 'ice.tip', stage: 'ice', mul: 0.75, t: '어부가 알려 준 물때' });
+  if (run.flags.pathFrom && run.flags.pathPost === p && d.method !== 'broker') add({ key: 'ice.path', stage: 'ice', mul: 0.8, t: '숨은 길: 수로 끝 얕은 데로 나간다' });
   if (items.pole) add({ key: 'ice.pole', stage: 'ice', mul: 0.7, t: '장대' });
   // 건너며 고를 것: 계획은 '기어간다/허리끈'으로 셈한다
   const ch = view.truth ? (view.choice || 'crawl') : 'crawl';
@@ -157,7 +159,7 @@ export function buildFactors(run, d, view = {}) {
   for (const m of party) {
     if (m.traits.includes('light')) F.push({ key: `p.${m.id}.light`, stage: 'ice', who: m.id, mul: 0.7, cat: 'seen', t: `${m.name}: 가볍다`, quiet: true });
     if (m.traits.includes('crutch') && !items.pole) add({ key: `p.${m.id}.crutch`, stage: 'ice', who: m.id, mul: 1.5, t: `${m.name}: 목발이 ${onIce ? '얼음에 미끄러진다' : '물살에 걸린다'}(장대가 있으면 없어진다)` });
-    if (m.traits.includes('carried')) { const carrier = hired || party.some(x => x !== m && isStrong(x)); add({ key: `p.${m.id}.carried`, stage: 'ice', who: m.id, mul: carrier ? 1.6 : 2.4, t: carrier ? `${m.name}: 업혀서 건넌다 — 물살에 등에서 미끄러질 수 있다` : `${m.name}: 업어 줄 사람이 없다` }); }
+    if (m.traits.includes('carried')) { const carrier = hired || party.some(x => x !== m && isStrong(x)); add({ key: `p.${m.id}.carried`, stage: 'ice', who: m.id, mul: carrier ? 1.6 : 2.4, t: carrier ? `${m.name}: 업혀서 건넌다 — ${onIce ? '두 사람 무게가 한 발에 실린다' : '물살에 등에서 미끄러질 수 있다'}` : `${m.name}: 업어 줄 사람이 없다` }); }
     const hp = hpOf(m);
     if (hp <= 2) add({ key: `p.${m.id}.tired`, stage: 'ice', who: m.id, mul: hp <= 1 ? 1.6 : 1.25, t: `${m.name}: 기력 ${hp} — ${hp <= 1 ? '바닥' : '떨어짐'}(따뜻한 숙소·쉬기로 회복)` });
     if (lightM) F.push({ key: `p.${m.id}.first`, stage: 'ice', who: m.id, mul: m === lightM ? 1.6 : 0.6, cat: 'choice', t: m === lightM ? `${m.name}: 혼자 먼저 시험했다` : `${m.name}: 먼저 낸 길을 따라갔다` });

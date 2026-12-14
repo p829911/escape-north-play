@@ -75,7 +75,7 @@ export function startCrossing(run, plan) {
   if (svc) { run.people[svc].told = true; setup(run, 'tip', `${PEOPLE[svc].name}에게 ${nightLabel(run.turn, night)} · ${POSTS[p.post].place}${josa(POSTS[p.post].place, '를', '을')} 말했다`); }
   // 계획 화면과 같은 셈의 예상(등급 보정 측정용 — tools/sim.mjs)
   cs.items = { ...snap(run).items };
-  try { const pr = p.method === 'broker' ? planRisk(run, p) : planRisk(run, p); cs.pred = pr ? { level: pr.level, total: pr.total, any: pr.any, sig: pr.sig, people: pr.people.map(x => ({ id: x.id, f: x.f, level: x.level })) } : null; } catch (e) { cs.pred = null; }
+  try { const pr = p.method === 'broker' ? planRisk(run, p) : planRisk(run, p); cs.pred = pr ? { level: pr.level, total: pr.total, any: pr.any, sig: pr.sig, state: pr.state, anyLevel: pr.anyLevel, people: pr.people.map(x => ({ id: x.id, f: x.f, level: x.level })) } : null; } catch (e) { cs.pred = null; }
   run.cur.crossing = cs;
   return cs;
 }
@@ -113,7 +113,7 @@ function traitBeats(run, party, onIce, hired, cs) {
   const ca = party.find(x => x.traits.includes('carried'));
   if (ca) { const strong = party.find(x => x !== ca && isStrong(x)); const who = hired ? (cs.plan.method === 'guide' ? '어부' : '안내인') : strong ? strong.name : null; out.push(who ? `${J(who, '가', '이')} ${J(ca.name, '를', '을')} 업었다. 등 위에서 ${J(ca.name, '는', '은')} 숨을 참고 눈을 감았다.` : `${J(ca.name, '를', '을')} 업을 사람이 없어 둘이 양쪽에서 팔을 끼고 끌었다.`); }
   const kid = party.find(x => x.traits.includes('child') && !x.traits.includes('carried'));
-  if (kid) { const ad = party.find(x => !x.traits.includes('child') && x !== ca && x !== cr); if (ad) out.push(`${J(kid.name, '는', '은')} ${ad.name}의 손을 한 번도 놓지 않았다.`); }
+  if (kid) { const carrierM = ca && !hired ? party.find(x => x !== ca && isStrong(x)) : null; const ad = party.find(x => !x.traits.includes('child') && x !== ca && x !== cr && x !== carrierM); if (ad) out.push(`${J(kid.name, '는', '은')} ${ad.name}의 손을 한 번도 놓지 않았다.`); else if (carrierM) out.push(`${J(kid.name, '는', '은')} ${carrierM.name}의 허리끈을 쥐고 바짝 따라왔다 — 손은 노모를 받치느라 비어 있지 않았다.`.replace('노모', ca.name)); }
   const el = party.find(x => x.traits.includes('elder') && !x.traits.includes('carried'));
   if (el) out.push(`${J(el.name, '는', '은')} 한 걸음 디딜 때마다 숨을 골랐다. 아무도 재촉하지 않았다.`);
   return out.slice(0, 2);
@@ -376,7 +376,7 @@ function finish(run, cs) {
   if (cs.crossed.length) for (const id of cs.crossed) memberById(run, id).crossedTurn = run.turn;
   // 날을 알았는데 둑이 조용했던 사람: 기록만 남긴다(소거는 플레이어가 — 'Confirmed' 자동 표시 없음)
   if (cs.beats.some(b => b.id === 'bank' && !b.warn) && !cs.ambushMet) { const kd = knowers(run, cs.plan).date; if (kd.length) (run.quietDates = run.quietDates || []).push({ turn: run.turn, names: kd.map(k => k.name) }); }
-  run.crossings.push({ turn: run.turn, gear: { pole: cs.items?.pole || 0, rope: cs.items?.rope || 0, cloth: cs.items?.cloth || 0 }, ferryTip: !!run.flags.ferryTip, state: cs.state || null, pred: cs.pred || null, plan: cs.plan, night: cs.night, start: [...cs.start], crossed: [...cs.crossed], back: [...cs.back], lost: [...cs.lost], ambush: cs.ambushMet ? cs.ambush : null, leaker: cs.ambushMet ? cs.leaker : null, leakPath: cs.ambushMet ? cs.leakPath : null, decoyed: cs.beats.some(b => b.id === 'bank' && !b.warn) ? cs.decoyed : null, reachedBank: cs.beats.some(b => b.id === 'bank'), beats: cs.beats.map(b => ({ id: b.id, title: b.title, basis: b.basis, ok: b.ok, art: b.art, text: b.text, tags: b.tags, cause: b.cause })) });
+  run.crossings.push({ turn: run.turn, gear: { pole: cs.items?.pole || 0, rope: cs.items?.rope || 0, cloth: cs.items?.cloth || 0 }, ferryTip: !!run.flags.ferryTip, state: cs.state || null, pred: cs.pred || null, plan: cs.plan, night: cs.night, start: [...cs.start], crossed: [...cs.crossed], back: [...cs.back], lost: [...cs.lost], ambush: cs.ambushMet ? cs.ambush : null, leaker: cs.ambushMet ? cs.leaker : null, leakPath: cs.ambushMet ? cs.leakPath : null, decoyed: cs.beats.some(b => b.id === 'bank' && !b.warn) ? cs.decoyed : null, reachedBank: cs.beats.some(b => b.id === 'bank'), beats: cs.beats.map(b => ({ id: b.id, title: b.title, basis: b.basis, ok: b.ok, warn: !!b.warn, art: b.art, text: b.text, tags: b.tags, cause: b.cause })) });
   for (const m of alive(run)) if (m.cmd === 'cross') { m.cmd = null; }
   run.plan = null;
 }
@@ -432,7 +432,9 @@ export function journeyMissed(run) {
 const GIFT_HINT = { han: '건너편 숨을 곳을 얻었을 것이다', sunduk: '건너편 옷 한 벌을 얻었을 것이다', ferry: '얼음·물 상태를 알았을 것이다', guard: '교대 시간을 들었을 것이다', oki: '언니 집 주소를 얻었을 것이다' };
 export function journeyAvoided(run) {
   const R = reveal(run);
-  return R.people.filter(p => p.informant && !metAny(run, p.id)).map(p => ({ pid: p.id, text: `${p.name}${josa(p.name, '를', '을')} 한 번도 만나지 않았다 — 그가 밀고자였다. 우리 거처를 몰랐으니 흘릴 것도 없었다.` }));
+  // 실제로 아무것도 알지 못한 밀고자만 '피한 것'(부탁·맡김·숙소·노래·쪽지로 알게 됐거나 실제로 흘린 사람은 아니다)
+  const knewEver = pid => { const pp = run.people[pid]; return metAny(run, pid) || pp.told || pp.used || pp.wasHost || pp.heardSong || pp.note || (pid === 'daebok' && run.flags.hensBetray) || run.crossings.some(c => c.leaker === pid); };
+  return R.people.filter(p => p.informant && !knewEver(p.id)).map(p => ({ pid: p.id, text: `${p.name}${josa(p.name, '를', '을')} 한 번도 만나지 않았다 — 그가 밀고자였다. 우리 거처를 몰랐으니 흘릴 것도 없었다.` }));
 }
 
 // ---------- 계획 화면: 고르기 전에 보는 예상 위험(말·단계·빈도, 퍼센트 없음) ----------
@@ -449,7 +451,7 @@ export function planRisk(run, d) {
   const A = P.M.assumed;
   const out = { level: riskWord(E.total), total: E.total, any: E.any, anyLevel: riskWord(E.any), freq: freqWord(E.total), anyFreq: freqWord(E.any), n: party.length,
     stages: [{ name: '출발', p: E.D }, { name: '강둑', p: E.B }, { name: '얼음·물', p: E.iceMean }].map(x => ({ ...x, word: riskWord(x.p) })),
-    factors: rows, hyp: A.src === 'hyp', fact: A.src === 'fact', knowers: P.M.K, iceKnown: P.M.known, ev: A.ev || null,
+    factors: rows, state: A.state, hyp: A.src === 'hyp', fact: A.src === 'fact', knowers: P.M.K, iceKnown: P.M.known, ev: A.ev || null,
     people: E.people.map(x => ({ name: x.name, id: x.id, level: riskWord(x.f), f: x.f, why: personWhy(P, x.id) })).sort((a, b) => b.f - a.f),
     sig: P.factors.map(f => `${f.key}|${f.dir || 0}|${f.size || ''}|${f.t}`) };
   if (A.src === 'hyp' && ['empty', 'cairn', 'bribed', 'dogin'].includes(A.state)) {

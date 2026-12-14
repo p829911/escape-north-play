@@ -41,6 +41,7 @@ export function dateWhy(run, pid, plan) {
   const svc = plan ? { broker: run.flags.broker, guide: 'ferry', bribe: 'guard' }[plan.method] : null;
   if (svc && svc === pid) return `${PEOPLE[pid].name}의 길로 건넌다 — 날과 곳을 그가 안다`;
   if (hostOf(run) === pid) return `${J(PEOPLE[pid].name)} ${LODGING[run.flags.lodging].name}에서 우리 준비(말린 옥수수·묶은 짐)를 본다 → 날을 짐작할 수 있다`;
+  if (plan && run.flags.pathFrom === pid && plan.post === run.flags.pathPost && plan.method !== 'broker') return `${J(PEOPLE[pid].name)} 숨은 길을 알려 준 사람 — 그 길로 가면 그 밤을 짐작한다`;
   return null;
 }
 const J = w => w + josa(w, '는', '은');
@@ -79,6 +80,7 @@ export function leakPath(run, pid, plan) {
   const svc = plan ? { broker: run.flags.broker, guide: 'ferry', bribe: 'guard' }[plan.method] : null;
   const n = PEOPLE[pid].name;
   if (svc === pid) return `${J(n)} 우리가 부탁한 길의 날과 곳을 군 사무소에 알렸다.`;
+  if (plan && run.flags.pathFrom === pid && plan.post === run.flags.pathPost && hostOf(run) !== pid && svc !== pid) return `${J(n)} 자기가 알려 준 숨은 길에 경비를 세웠다.`;
   if (pid === 'oki') return `옥이는 헛간에서 말린 옥수수와 묶어 둔 짐을 보고 날을 짐작했다.`;
   if (pid === 'ferry') return `어부는 그물 창고에서 우리가 밤마다 신발을 말리는 걸 보고 날을 짐작했다.`;
   return `${J(n)} 우리 준비를 보고 날을 짐작했다.`;

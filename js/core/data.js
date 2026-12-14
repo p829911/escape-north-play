@@ -59,7 +59,7 @@ export const ICE_WORD = { cold: '찬물', slush: '살얼음', thick: '얼음', s
 export const REGIONS = {
   home: { id: 'home', name: '솔골', sub: '고향 마을', watchBase: 1, wage: 2, pos: [19, 74], contacts: ['daebok', 'chief'], hide: '광 뒤', art: 'village' },
   river: { id: 'river', name: '물안', sub: '강가 마을', watchBase: 3, wage: 2, pos: [50, 38], contacts: ['han', 'sunduk', 'ferry', 'guard', 'oki'], hide: '갈대밭', art: 'river_night' },
-  far: { id: 'far', name: '건너 변두리', sub: '국경 너머 도시 끝', watchBase: 2, wage: 3, pos: [83, 11], contacts: [], hide: '옥수수밭 창고', art: 'city_edge' },
+  far: { id: 'far', name: '건너 변두리', sub: '국경 너머 도시 끝', watchBase: 2, wage: 3, pos: [79, 17], contacts: [], hide: '옥수수밭 창고', art: 'city_edge' },
 };
 export const NEXT_REGION = { home: 'river', river: null, far: null };
 
@@ -105,7 +105,7 @@ export const TRAITS = {
 export const PRESETS = [
   {
     id: 'jeongsun', name: '정순네', line: '엄마와 두 딸, 할머니.', why: '배급이 끊긴 지 석 달. 큰딸이 학교에서 이름을 불렸다.',
-    testimony: [3, 4, 17], money: 4, food: 7, diff: '보통', diffWhy: '눈 밝은 관찰자 둘 · 체력 1인 아이와 노인',
+    testimony: [3, 4, 17], money: 4, food: 9, diff: '보통', diffWhy: '눈 밝은 관찰자 둘 · 체력 1인 아이와 노인',
     members: [
       { id: 'js', name: '정순', role: '엄마 · 41', art: 'p_mother', stats: { str: 3, eye: 3, hand: 4, calm: 3, talk: 3 }, traits: [], leader: true },
       { id: 'eb', name: '은별', role: '큰딸 · 15', art: 'p_daughter_big', stats: { str: 3, eye: 4, hand: 2, calm: 2, talk: 2 }, traits: ['bright'] },
@@ -115,7 +115,7 @@ export const PRESETS = [
   },
   {
     id: 'gicheol', name: '기철 형제', line: '형과 목발 짚은 동생, 이웃 소년.', why: '"쓸모없는 놈"이라는 말을 들은 날, 형이 같이 가자고 했다.',
-    testimony: [2, 8, 9], money: 3, food: 6, diff: '보통', diffWhy: '눈썰미 5인 동생 · 목발(장대가 필요) · 셋이라 가볍다',
+    testimony: [2, 8, 9], money: 3, food: 7, diff: '보통', diffWhy: '눈썰미 5인 동생 · 목발(장대가 필요) · 셋이라 가볍다',
     members: [
       { id: 'gc', name: '기철', role: '형 · 28', art: 'p_brother_big', stats: { str: 5, eye: 2, hand: 3, calm: 3, talk: 2 }, traits: ['strong'], leader: true },
       { id: 'ms', name: '명수', role: '동생 · 22', art: 'p_crutch', stats: { str: 2, eye: 5, hand: 4, calm: 3, talk: 2 }, traits: ['crutch'] },
@@ -124,7 +124,7 @@ export const PRESETS = [
   },
   {
     id: 'seokgu', name: '석구네', line: '노모를 모신 아들 부부와 손자.', why: '노모를 혼자 두고 갈 수 없었다. 아이에게 겨울을 하나 더 넘기게 할 수도 없었다.',
-    testimony: [2, 13, 14], money: 5, food: 7, diff: '어려움', diffWhy: '업어야 하는 노모 · 관찰은 눈썰미 2~3 · 어른 셋',
+    testimony: [2, 13, 14], money: 5, food: 9, diff: '어려움', diffWhy: '업어야 하는 노모 · 관찰은 눈썰미 2~3 · 어른 셋',
     members: [
       { id: 'sg', name: '석구', role: '아들 · 44', art: 'p_son', stats: { str: 4, eye: 2, hand: 4, calm: 3, talk: 2 }, traits: ['strong'], leader: true },
       { id: 'mo', name: '미옥', role: '며느리 · 38', art: 'p_daughter_in_law', stats: { str: 3, eye: 3, hand: 3, calm: 4, talk: 4 }, traits: [] },

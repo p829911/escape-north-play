@@ -183,7 +183,7 @@ img { display: block; }
 .member.gone span { display: block; font-size: 12px; color: var(--muted); }
 .actions { border-top: 1px solid var(--line); padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; }
 .planline { width: 100%; font-size: 13px; color: var(--light); }
-.toast { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); pointer-events: none; background: rgba(15,20,28,.92); border: 1px solid var(--line2); padding: 10px 18px; border-radius: 3px; font-family: var(--serif); z-index: 60; transition: opacity .6s; max-width: 90vw; }
+.toast { position: absolute; left: 50%; top: 62px; bottom: auto; transform: translateX(-50%); pointer-events: none; background: rgba(15,20,28,.92); border: 1px solid var(--line2); padding: 10px 18px; border-radius: 3px; font-family: var(--serif); z-index: 60; transition: opacity .6s; max-width: 90vw; }
 .toast.out { opacity: 0; }
 
 /* 모달 */
@@ -513,7 +513,7 @@ body[data-screen="main"] #mute { display: none; }
   .actions .btn.ghost { grid-column: 1; justify-self: start; }
   .actions .restnote { grid-column: 1; margin: 0; align-self: center; }
   .actions .btn.primary.endturn { grid-column: 2; grid-row: span 2; align-self: end; min-width: 150px; min-height: 48px; }
-  .toast { bottom: 120px; max-width: 86vw; font-size: 14px; }
+  .toast { top: 226px; bottom: auto; max-width: 86vw; font-size: 13px; padding: 6px 12px; }
   .rec { display: none; }
   .rec-cards { display: block; }
   .tab, .mk, .pin, .link, .tbtn, .x, .opt, .sg, .btn, .hyp select, .popt .btn { min-height: 44px; }
